@@ -42,7 +42,7 @@ smbj = "0.15.0"
 # The Plasma Remote apps (brief 5.22, M9, phone/): Compose Multiplatform for Android and iPhone.
 composeMultiplatform = "1.12.2"
 # The multiplatform lifecycle that Compose Multiplatform 1.12.2 is built against.
-lifecycleMultiplatform = "2.9.6"
+lifecycleMultiplatform = "2.11.0"
 
 [libraries]
 jellyfin-core = { module = "org.jellyfin.sdk:jellyfin-core", version.ref = "jellyfin" }
