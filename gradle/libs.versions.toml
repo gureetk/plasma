@@ -1,7 +1,7 @@
 [versions]
 elisabeth = "0.1.0"
 agp = "9.5.3"
-kotlin = "2.4.21"
+kotlin = "2.5.0"
 coroutines = "1.11.0"
 serialization = "1.13.0"
 composeBom = "2026.09.00"
@@ -20,7 +20,7 @@ robolectric = "4.18.1"
 junit = "4.13.2"
 okhttp = "5.5.1"
 kxml2 = "2.3.0"
-ksp = "2.3.14"
+ksp = "2.3.15"
 room = "2.8.5"
 datastore = "1.3.0"
 # The newest libVLC 3.7 on Maven Central (brief 6.1); 4.0 is still early access.
