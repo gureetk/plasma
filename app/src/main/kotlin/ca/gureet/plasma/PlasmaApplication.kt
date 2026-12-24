@@ -2880,9 +2880,12 @@ class AppGraph(private val context: Context) {
      */
     val loading: StateFlow<Map<String, SourceLoading>> = _loading.asStateFlow()
 
-    /** A new source's guide, then its movies and series, follow its channels, in the background (brief 6.4). */
+    /**
+     * The guide of a source at a new address, then its movies and series, follow its channels, in
+     * the background (brief 6.4), and then the pictures Continue Watching shows of them.
+     */
     fun importTheRest(sourceId: String) {
-        scope.launch { loadTheRest(sourceId) }
+        scope.launch { if (loadTheRest(sourceId).library) attempt { data.vod.loadContinuing(sourceId) } }
     }
 
     /**

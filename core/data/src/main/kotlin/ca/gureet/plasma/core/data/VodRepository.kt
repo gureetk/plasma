@@ -923,6 +923,20 @@ class VodRepository(
             .offMainOnce(started)
 
     /**
+     * Reads the details of [sourceId]'s titles in Continue Watching again, where they're due: the
+     * pictures in them are forgotten when a source gets a new address ([PlasmaData.editSource]),
+     * and Home shows those without the titles' pages being opened. Until then, or when they can't
+     * be read, it shows the poster.
+     */
+    suspend fun loadContinuing(sourceId: String) {
+        val theirs = continueWatching(since = null, nextEpisodes = true).first().map { it.playable }.filter { it.sourceId == sourceId }
+        for (playable in theirs) {
+            val seriesId = playable.seriesId
+            if (seriesId != null) loadSeries(seriesId) else loadMovie(playable.id)
+        }
+    }
+
+    /**
      * [points] as Continue Watching's entries. Each title's rows are read once: a movie and its
      * details, or an episode, its series and the series' details, and both the entry and what
      * plays it are made from those; Replace Placeholder Posters is read once for them all. Each

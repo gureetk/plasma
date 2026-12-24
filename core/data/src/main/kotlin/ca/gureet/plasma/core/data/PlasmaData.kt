@@ -162,7 +162,13 @@ class PlasmaData(
             val every = channelsEvery(source.refreshHours ?: usual, source.channelsRefreshedAt)
             if (every != null && source.channelsRefreshedAt.olderThan(now, every)) attempt { importer.importChannels(source.id) }
             if (GuideSchedule.due(source.guideRefreshedAt, now, clock.zone, chosen.guideUpdateAt.hour)) attempt { importer.importGuide(source.id) }
-            if (source.type.hasCatalog && source.vodRefreshedAt.olderThan(now, VOD_EVERY)) attempt { importer.importVod(source.id) }
+            if (source.type.hasCatalog && source.vodRefreshedAt.olderThan(now, VOD_EVERY)) {
+                attempt {
+                    importer.importVod(source.id)
+                    // Not read before from this address ([editSource]).
+                    if (source.vodRefreshedAt == null) vod.loadContinuing(source.id)
+                }
+            }
             // A catalog read before stand-in posters were recognized has them marked now, not next week.
             if (source.type.hasCatalog) attempt { database.vod().markStandInPosters(source.id, StandIns.TITLES) }
         }

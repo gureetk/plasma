@@ -350,6 +350,27 @@ class PostersTest {
         }
     }
 
+    @Test fun whatsInContinueWatchingIsReadAgainAtANewAddress() = runTest {
+        val source = catalog()
+        val movie = "${source.id}:7101"
+        val series = "${source.id}:8101"
+        data.vod.loadMovie(movie)
+        data.vod.loadSeries(series)
+        data.vod.savePlace(data.vod.playable(Playable.Kind.Movie, movie)!!, Duration.ofMinutes(40), Duration.ofMinutes(118))
+        data.vod.savePlace(data.vod.playable(Playable.Kind.Episode, "${source.id}:9102")!!, Duration.ofMinutes(10), Duration.ofMinutes(49))
+        suspend fun wide() = data.vod.continueWatching(since = null, nextEpisodes = true).first().associate { it.playable.title to it.wide }
+        assertEquals(mapOf("Movie 1" to "https://img.example/7101-wide.jpg", "Atlas Station" to null), wide())
+
+        anotherServer().use { other ->
+            edit(source, other)
+            assertEquals(mapOf<String, String?>("Movie 1" to null, "Atlas Station" to null), wide())
+            // After the catalog, without their pages being opened.
+            data.refreshStale()
+            assertEquals(mapOf("Movie 1" to "https://img.example/7101-wide.jpg", "Atlas Station" to null), wide())
+            assertEquals(clock.now().toEpochMilli(), db.vod().seriesDetails(series)?.fetchedAt)
+        }
+    }
+
     @Test fun titlesLookedForInThisRunAreLookedForAgainAtANewAddress() = runTest {
         val source = catalog()
         val movie = "${source.id}:7101"
