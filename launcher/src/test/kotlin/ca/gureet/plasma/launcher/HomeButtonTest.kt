@@ -2,7 +2,9 @@
 package ca.gureet.plasma.launcher
 
 import android.content.ComponentName
+import android.content.Context
 import android.content.Intent
+import android.os.Looper
 import android.provider.Settings
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
@@ -14,7 +16,10 @@ import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
+import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
+import org.robolectric.shadows.ShadowSystemClock
+import java.time.Duration
 
 /** Why Plasma opens as Home, and when the override opens it (brief 5.13). */
 @RunWith(AndroidJUnit4::class)
@@ -72,8 +77,72 @@ class HomeButtonTest {
         assertTrue(HomeButton.mayOpen(now = 111_000))
     }
 
+    @Test fun homePressedAgainBeforePlasmaHadStoppedOpensItAgain() {
+        HomeButton.shown(now = 100_000)
+        HomeButton.inFront(now = 100_100)
+        // Home on Plasma: the launcher is up for less time than Plasma's screen takes to stop, so
+        // Plasma only comes back in front.
+        HomeButton.left(now = 120_000)
+        assertTrue(HomeButton.mayOpen(now = 120_300))
+        HomeButton.inFront(now = 120_500)
+        // Pressed again soon after, the launcher isn't left up.
+        HomeButton.left(now = 123_000)
+        assertTrue(HomeButton.mayOpen(now = 123_300))
+    }
+
+    @Test fun homePressedOnPlasmaIsToldFromHomePressedInAnotherApp() {
+        val home = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME)
+        val fromOverride = Intent(Intent.ACTION_MAIN).putExtra(HomeButton.EXTRA_REASON, HomeReason.Home.name)
+        HomeButton.shown(now = 100_000)
+        HomeButton.inFront(now = 100_100)
+        // Plasma is the TV's Home app: it leaves the front for as long as the opening takes.
+        HomeButton.left(now = 120_000)
+        assertTrue(HomeButton.pressedOnPlasma(home, now = 120_020))
+        HomeButton.inFront(now = 120_040)
+        // Another app for a while, and Home from there.
+        HomeButton.left(now = 130_000)
+        assertFalse(HomeButton.pressedOnPlasma(home, now = 190_000))
+        HomeButton.inFront(now = 190_100)
+        // With the override it's the TV's launcher that comes up first.
+        HomeButton.left(now = 200_000)
+        assertTrue(HomeButton.pressedOnPlasma(fromOverride, now = 200_900))
+        HomeButton.inFront(now = 201_000)
+        HomeButton.left(now = 210_000)
+        assertFalse(HomeButton.pressedOnPlasma(fromOverride, now = 270_000))
+    }
+
+    /** With the launcher slower than any guess would allow for, the TV's own word of the press still tells. */
+    @Test fun theTvsWordOfHomeIsHeardAsItIsPressed() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val fromOverride = Intent(Intent.ACTION_MAIN).putExtra(HomeButton.EXTRA_REASON, HomeReason.Home.name)
+        HomeButton.listen(context)
+        HomeButton.inFront()
+        pass(60_000)
+        say(context, "homekey")
+        HomeButton.left()
+        pass(6_000)
+        assertTrue(HomeButton.pressedOnPlasma(fromOverride))
+        HomeButton.inFront()
+
+        // Recent apps, and whatever else closes them, isn't Home: the launcher came up by itself.
+        pass(60_000)
+        say(context, "recentapps")
+        HomeButton.left()
+        pass(1_500)
+        assertFalse(HomeButton.pressedOnPlasma(fromOverride))
+    }
+
+    private fun pass(ms: Long) = ShadowSystemClock.advanceBy(Duration.ofMillis(ms))
+
+    /** The TV tells its apps to close what they have over the screen, and for what. */
+    private fun say(context: Context, reason: String) {
+        @Suppress("DEPRECATION")
+        context.sendBroadcast(Intent(Intent.ACTION_CLOSE_SYSTEM_DIALOGS).putExtra("reason", reason))
+        shadowOf(Looper.getMainLooper()).idle()
+    }
+
     @Test fun theSwitchesOnAreReadFromAndroidsList() {
-        val context = ApplicationProvider.getApplicationContext<android.content.Context>()
+        val context = ApplicationProvider.getApplicationContext<Context>()
         val own = ComponentName(context, HomeButtonService::class.java)
         Settings.Secure.putString(
             context.contentResolver,

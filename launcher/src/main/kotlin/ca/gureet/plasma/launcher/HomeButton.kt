@@ -1,9 +1,12 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 package ca.gureet.plasma.launcher
 
+import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
+import android.content.IntentFilter
 import android.os.SystemClock
+import androidx.core.content.ContextCompat
 import java.lang.ref.WeakReference
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -19,8 +22,8 @@ enum class HomeReason {
 }
 
 /**
- * The Home button in this process: whether Plasma's Home Button Override is running, and why
- * Plasma's screen is being opened.
+ * The Home button in this process: whether Plasma's Home Button Override is running, why Plasma's
+ * screen is being opened, and whether Home was pressed on Plasma itself.
  */
 object HomeButton {
     private val _running = MutableStateFlow(false)
@@ -38,6 +41,26 @@ object HomeButton {
 
     /** When the override last opened Plasma, by the boot clock; 0 for never. */
     @Volatile private var openedAt = 0L
+
+    /** Whether each press of Home was on Plasma. */
+    private var presses = HomePresses()
+
+    /**
+     * The TV tells its apps to close what they have over the screen as it answers Home, and that
+     * it's for Home. Since Android 12 only the TV may send this; hearing it is as before.
+     */
+    private val told = object : BroadcastReceiver() {
+        override fun onReceive(context: Context, intent: Intent) {
+            if (intent.getStringExtra(CLOSE_REASON) == CLOSE_FOR_HOME) presses.pressed(SystemClock.elapsedRealtime())
+        }
+    }
+
+    /** Hears of each press of Home from here on, for as long as Plasma's process runs. */
+    fun listen(context: Context) {
+        @Suppress("DEPRECATION")
+        val filter = IntentFilter(Intent.ACTION_CLOSE_SYSTEM_DIALOGS)
+        ContextCompat.registerReceiver(context.applicationContext, told, filter, ContextCompat.RECEIVER_NOT_EXPORTED)
+    }
 
     internal fun connected(service: HomeButtonService) {
         this.service = WeakReference(service)
@@ -66,11 +89,29 @@ object HomeButton {
      */
     fun globalAction(action: Int): Boolean = service?.get()?.performGlobalAction(action) ?: false
 
-    /** Plasma's screen came to the front. */
+    /** Plasma's screen is coming to the front. */
     fun shown(now: Long = SystemClock.elapsedRealtime()) {
         if (firstShownAt == 0L) firstShownAt = now
         shownAt = now
     }
+
+    /**
+     * Plasma's screen is in front, and takes the remote's keys. It's [shown] by this too: the
+     * override can open Plasma so soon after the launcher that its screen had only paused.
+     */
+    fun inFront(now: Long = SystemClock.elapsedRealtime()) {
+        shown(now)
+        presses.inFront(now)
+    }
+
+    /** Something else is coming up over Plasma's screen: another app, or the launcher for Home. */
+    fun left(now: Long = SystemClock.elapsedRealtime()) = presses.left(now)
+
+    /**
+     * Whether Home was pressed on Plasma, rather than in another app, for it to be opened as Home
+     * by [intent]. Asked once for each opening, which answers the press.
+     */
+    fun pressedOnPlasma(intent: Intent, now: Long = SystemClock.elapsedRealtime()): Boolean = presses.answer(now, direct = isHomeIntent(intent))
 
     /**
      * What opening Plasma as Home is for now: power-on while the TV is starting, until Plasma has
@@ -130,6 +171,7 @@ object HomeButton {
         firstShownAt = 0L
         shownAt = 0L
         openedAt = 0L
+        presses = HomePresses()
         service = null
         _running.value = false
     }
@@ -145,4 +187,8 @@ object HomeButton {
 
     /** How long Plasma, opened and not up yet, is waited for. */
     private const val GIVE_UP_MS = 10_000L
+
+    /** What Android's word to close system dialogs says it's for, and that it's for Home: names it keeps to itself. */
+    private const val CLOSE_REASON = "reason"
+    private const val CLOSE_FOR_HOME = "homekey"
 }
