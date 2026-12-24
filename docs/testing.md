@@ -1947,7 +1947,7 @@ In Movies, then in Series:
 
 With mpv as the Player Engine (Settings › Playback), and Settings › Playback › Advanced › Show Stream Stats on for the first one:
 
-- [ ] A channel plays, and the panel says mpv v0.42.0 with hardware decoding. Turn the panel off again.
+- [ ] A channel plays, and the panel says mpv v0.42.0-dirty (its word for a build with patches) with hardware decoding. Turn the panel off again.
 - [ ] Go through ten channels one at a time, then hold CH+ through a dozen, a few times. Each one you stop on has its picture and sound as quickly as before, and stays in mpv: no notice that VLC plays it.
 - [ ] Watch a channel for an hour, with Show Freeze Watch on: it freezes no more than before, and its sound stays in sync with the picture.
 - [ ] Settings › Playback › Video Decoding on each choice, with a channel in HD and one in 4K: both play, as before.
