@@ -2,13 +2,23 @@
 package ca.gureet.plasma.feature.vod
 
 import ca.gureet.plasma.core.testing.ScreenshotTest
+import kotlinx.coroutines.flow.flowOf
 import org.junit.Test
 
 /** Movies, Series and their detail pages against boards 13–16 (docs/design/screens). */
 class VodScreenshotTest : ScreenshotTest() {
+    /** With what's known of each title for the preview beside the grid (docs/decisions.md, An enlarged poster beside the grid). */
+    private val browse = VodBrowseActions(details = { flowOf(VodSamples.details(it)) })
+
     @Test fun movies() {
-        screen { VodBrowseScreen(VodSamples.movies, VodBrowseActions()) }
+        screen { VodBrowseScreen(VodSamples.movies, browse) }
         capture("13-movies")
+    }
+
+    /** While focus moves, or where a movie's provider says nothing of it: what its list has. */
+    @Test fun moviesBeforeTheirDetails() {
+        screen { VodBrowseScreen(VodSamples.movies.copy(focusedId = "neon"), VodBrowseActions()) }
+        capture("13-movies-before-details")
     }
 
     /** A category still loading after a moment (#158): its posters' shapes where they'll be. */
@@ -22,7 +32,7 @@ class VodScreenshotTest : ScreenshotTest() {
 
     /**
      * A provider without posters (its own stand-in left out): each title set in type on its plate,
-     * and the focused one's name, too long for a line, cut short under it. No board draws it.
+     * the enlarged one's too, with its long name on two lines under it. No board draws it.
      */
     @Test fun moviesWithoutPosters() {
         val base = VodSamples.movies
@@ -31,7 +41,7 @@ class VodScreenshotTest : ScreenshotTest() {
                 title.copy(poster = null, title = if (title.id == "lighthouse") "The Last Lighthouse: The Keeper's Winter (2025) (Extended)" else title.title)
             }
         }
-        screen { VodBrowseScreen(base.copy(titles = titles), VodBrowseActions()) }
+        screen { VodBrowseScreen(base.copy(titles = titles), browse) }
         capture("13-movies-without-posters")
     }
 
@@ -41,7 +51,7 @@ class VodScreenshotTest : ScreenshotTest() {
     }
 
     @Test fun series() {
-        screen { VodBrowseScreen(VodSamples.series, VodBrowseActions()) }
+        screen { VodBrowseScreen(VodSamples.series, browse) }
         capture("15-series")
     }
 

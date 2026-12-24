@@ -90,6 +90,49 @@ class VodPagesTest {
         assertEquals("mp4", after.extension)
     }
 
+    @Test fun aMoviesDetailsAreThereWithoutItsPageOnceTheyreRead() = runTest {
+        val neon = "$source:7101"
+        assertNull(data.vod.movieDetails(neon).first())
+
+        data.vod.loadMovie(neon)
+        assertEquals(data.vod.moviePage(neon).first()!!.details!!, data.vod.movieDetails(neon).first())
+    }
+
+    @Test fun aSeriesSummaryAsksItsProviderNothingAndHasWhatItsPageReadLast() = runTest {
+        val atlas = "$source:8101"
+        xtream.episodes = listOf(
+            FakeEpisode("9101", 1, 1, "Launch", 52, aired = "2024-03-01"),
+            FakeEpisode("9104", 2, 1, "Dead Reckoning", 58, aired = "2026-02-14", probed = true),
+            FakeEpisode("9100", 0, 1, "Behind the Scenes", 20, aired = "2025-06-01"),
+        )
+
+        // Before its page was ever opened, it's what the catalog says.
+        assertEquals(
+            SeriesSummary(plot = null, genres = listOf("Drama"), firstYear = 2024, lastYear = null, rating = null, age = null, seasons = null, video = null, audio = null),
+            data.vod.seriesSummary(atlas).first(),
+        )
+        assertEquals(0, requests("get_series_info"))
+
+        data.vod.loadSeries(atlas)
+        assertEquals(
+            SeriesSummary(
+                plot = "A crew on the edge.",
+                genres = listOf("Sci-Fi", "Drama"),
+                firstYear = 2024,
+                lastYear = 2026,
+                rating = null,
+                age = "16+",
+                // The specials aren't one.
+                seasons = 2,
+                video = FileVideo("h264", null, 1920, 1080, null, null),
+                audio = FileAudio("aac", 6, null, null),
+            ),
+            data.vod.seriesSummary(atlas).first(),
+        )
+        assertEquals(1, requests("get_series_info"))
+        assertNull(data.vod.seriesSummary("$source:9999").first())
+    }
+
     @Test fun aMoviesDetailsAreReadAgainAfterAWeek() = runTest {
         val neon = "$source:7101"
         data.vod.loadMovie(neon)

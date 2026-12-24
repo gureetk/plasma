@@ -31,14 +31,15 @@ class VodFocusTest : ScreenshotTest() {
         focusedOn("Neon Tide")
 
         // Up from the last column goes to Sort, above it.
-        press(Key.DirectionRight, times = 5)
+        press(Key.DirectionRight, times = 4)
+        focusedOn("Low Orbit")
         press(Key.DirectionUp)
         focused().assert(hasText("Newest first"))
 
         // Left from the grid's first column lands on the current category, not the nearest row.
         press(Key.DirectionDown)
-        focusedOn("Saltwater Hymn")
-        press(Key.DirectionLeft, times = 6)
+        focusedOn("Low Orbit")
+        press(Key.DirectionLeft, times = 5)
         focused().assert(hasText("Recently Added"))
     }
 

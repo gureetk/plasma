@@ -235,8 +235,8 @@ fun TilesGallery() {
         GalleryTitle("Tiles")
         PlasmaText("PosterTile and CaptionedTile in a PlasmaRow", plasmaStyle(21f, 600), Modifier.offset(96.px, 170.px), color = PlasmaColors.Text3)
         PlasmaRow(gap = 40.px, modifier = Modifier.offset(y = 240.px).size(1920.px, 460.px), verticalAlignment = Alignment.Top) {
-            item { PosterTile(null, "The Last Lighthouse", "2026 · Drama", onClick = {}, badge = "NEW", progress = 0.3f) }
-            item { Focused { PosterTile(null, "The Last Lighthouse", "2026 · Drama · 2 h 04 min", onClick = {}) } }
+            item { PosterTile(null, "The Last Lighthouse", onClick = {}, wordsPx = 20f, badge = "NEW", progress = 0.3f) }
+            item { Focused { PosterTile(null, "The Last Lighthouse", onClick = {}, wordsPx = 20f) } }
             item {
                 CaptionedTile("Harbour City v Redmoor", "Arena Sports 1 · 1 h 19 min left", onClick = {}) {
                     LogoImage(null, "Arena Sports 1", LogoSize.Card, Modifier.align(Alignment.Center))

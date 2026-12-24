@@ -5,6 +5,8 @@ import androidx.compose.runtime.Immutable
 import androidx.compose.ui.graphics.Color
 import ca.gureet.plasma.core.design.component.CountedItem
 import ca.gureet.plasma.core.design.component.TopTab
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.flowOf
 
 /** Movies or Series: the two share one browse layout (brief 4.13 and 4.15). */
 enum class VodKind { Movies, Series }
@@ -15,7 +17,10 @@ enum class VodKind { Movies, Series }
  */
 enum class VodSort { Newest, AZ, Year, Rating }
 
-/** What a poster says under itself while it has focus: what's known of it, the rest left out. */
+/**
+ * What's known of a title in a line, the rest left out: under its name in its options, and part by
+ * part in the preview beside the grid ([VodPreview]).
+ */
 @Immutable
 sealed interface VodCaption {
     /** "2025 · Drama · 2 h 14 min" */
@@ -42,12 +47,35 @@ data class VodTitle(
     val badge: String? = null,
     /** Part watched, drawn along the poster's bottom edge. */
     val progress: Float? = null,
+    /** Minutes left of a movie that's been started; a series has its episode's in its [caption]. */
+    val leftMinutes: Int? = null,
     val year: Int = 0,
     val rating: Float = 0f,
     /** When it arrived (for a series, its latest episode); higher is newer. */
     val added: Long = 0,
     val inMyList: Boolean = false,
     val watched: Boolean = false,
+)
+
+/**
+ * What the preview beside the grid adds to a title once focus has rested on it (docs/decisions.md,
+ * An enlarged poster beside the grid): what its grid doesn't have, read for it alone. What isn't
+ * known is left out.
+ */
+@Immutable
+data class VodDetails(
+    val genre: String? = null,
+    /** A movie's running time. */
+    val minutes: Int? = null,
+    /** A movie's year, or a series' years: "2023–2026". */
+    val years: String? = null,
+    val seasons: Int? = null,
+    /** "13+", "4K", "HDR", "5.1" */
+    val badges: List<String> = emptyList(),
+    /** Blank when the provider has none. */
+    val synopsis: String = "",
+    /** Out of ten. */
+    val rating: Float? = null,
 )
 
 @Immutable
@@ -92,6 +120,11 @@ class VodBrowseActions(
     val onPosterless: (id: String) -> Unit = {},
     /** Add to Category: the title [id] goes into the user's category [categoryId], or comes out of it when [add] is false. */
     val onOwnCategory: (id: String, categoryId: String, add: Boolean) -> Unit = { _, _, _ -> },
+    /**
+     * What's known of the title [id], for the preview beside the grid: null while it's still being
+     * read. It's collected while focus rests on the title, and only then.
+     */
+    val details: (id: String) -> Flow<VodDetails?> = { flowOf(null) },
 )
 
 /**
