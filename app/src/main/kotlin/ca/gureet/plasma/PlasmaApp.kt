@@ -74,6 +74,7 @@ import ca.gureet.plasma.core.design.component.LocalPlasmaClock
 import ca.gureet.plasma.core.design.component.LocalTopTabs
 import ca.gureet.plasma.core.design.component.LocalSettingsBadge
 import ca.gureet.plasma.core.design.component.NoticeToast
+import ca.gureet.plasma.core.design.component.PreviewImageResolver
 import ca.gureet.plasma.core.design.component.ReminderToast
 import ca.gureet.plasma.core.design.component.SizedImageResolver
 import ca.gureet.plasma.core.design.component.TopTab
@@ -1416,7 +1417,8 @@ private const val PICTURE_FADE_MS = 200
 /** How long past its fade a picture is taken to be fully in, for what's under it (#127). */
 private const val PICTURE_IN_MARGIN_MS = 100L
 
-internal class AppImages(private val loader: ImageLoader) : SizedImageResolver, ArrivingImageResolver, CoveringImageResolver, ArrivalImageResolver {
+internal class AppImages(private val loader: ImageLoader) :
+    SizedImageResolver, ArrivingImageResolver, CoveringImageResolver, ArrivalImageResolver, PreviewImageResolver {
     @Composable
     override fun painter(model: String): Painter? = when {
         model.startsWith(FixtureImages.SCHEME) -> FixtureImages.resolver.painter(model)
@@ -1447,6 +1449,11 @@ internal class AppImages(private val loader: ImageLoader) : SizedImageResolver, 
             arrivingPainter(loader, request(model, size ?: IntSize(screen.widthPixels, screen.heightPixels), Scale.FILL, fades = false), PICTURE_FADE_MS)
         }
 
+    /** The poster enlarged beside Movies' and Series' grids ([previewPainter]); sample and app art as they are. */
+    @Composable
+    override fun preview(model: String, size: IntSize, rested: Boolean): Painter? =
+        if (model.startsWith(FixtureImages.SCHEME) || AppArt.isAppArt(model)) painter(model) else previewPainter(loader, model, size, rested, PICTURE_FADE_MS)
+
     /**
      * Whether [painter]'s picture, which this gave for [model], covers its place with nothing
      * showing through (#127). Sample art says so itself. A picture from the network does once it's
@@ -1466,16 +1473,18 @@ internal class AppImages(private val loader: ImageLoader) : SizedImageResolver, 
                 else -> PICTURE_FADE_MS + PICTURE_IN_MARGIN_MS
             }
         }
+        painter is CopyInMemory -> if (painter.opaque) 0L else null
         else -> null
     }
 
     /**
      * Whether [painter]'s picture, which this gave for [model], is there (#228): a picture from the
-     * network once Coil has it, from memory, the TV's storage or the server; sample and app art at once.
+     * network once Coil has it, from memory, the TV's storage or the server, or has a smaller copy
+     * of it to draw meanwhile ([preview]); sample and app art at once.
      */
     @Composable
     override fun arrived(model: String, painter: Painter): Boolean = when (painter) {
-        is AsyncImagePainter -> painter.state.collectAsState().value is AsyncImagePainter.State.Success
+        is AsyncImagePainter -> painter.state.collectAsState().value.painter != null
         else -> true
     }
 
@@ -1564,6 +1573,7 @@ private fun vodBrowseActions(nav: NavHostController, series: Boolean, onOpen: (S
     onOpen = onOpen,
     // A locked category opens with the PIN (5.12).
     onUnlock = { categoryId, name -> nav.navigate(UnlockCategoryRoute(categoryId, name, series)) },
+    details = { flowOf(VodSamples.details(it)) },
 )
 
 /**

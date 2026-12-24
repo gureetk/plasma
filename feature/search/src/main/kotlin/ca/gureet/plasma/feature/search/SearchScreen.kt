@@ -359,7 +359,6 @@ fun SearchScreen(
                             PosterTile(
                                 image = title.poster,
                                 title = title.title,
-                                caption = null,
                                 onClick = {
                                     actions.onSearched(query.trim())
                                     actions.onTitle(title)
@@ -368,7 +367,6 @@ fun SearchScreen(
                                 width = 150.px,
                                 height = 225.px,
                                 pivot = TransformOrigin.Center,
-                                showCaption = false,
                                 onNoImage = { if (title.series) actions.onSeriesPosterless(title.id) else actions.onPosterless(title.id) },
                             )
                         }

@@ -376,7 +376,7 @@ Your phone needs to be on the same Wi-Fi as the TV.
 
 - [ ] Add your Xtream server, or use Settings › Portals & Playlists › your source › Refresh Now. Within a few minutes, Movies lists Recently Added and your provider's categories, with counts, and Series lists New Episodes and its categories.
 - [ ] Move down the categories: each one's posters show. OK goes into the grid, and yellow sorts it.
-- [ ] The line under a focused poster has its year and category, under its name; a name too long for the line ends in "…".
+- [ ] The poster with focus shows enlarged on the right, with its name and year under it (An enlarged poster beside the grid, below, has the rest).
 - [ ] A movie your provider has no poster for shows its name on the plate instead. A server that gives every movie the same placeholder picture (yours does) shows names, not the placeholder.
 - [ ] Search: type part of a movie's or a series' name: it's listed under the programs, and OK opens its page.
 - [ ] With only a playlist, Movies says "No movies yet".
@@ -1912,6 +1912,20 @@ On the TV, Settings › Remote & Buttons › Phone Remote, with one phone paired
 - [ ] Under Paired phones: "Prefer an app? Plasma Remote for iPhone and Android finds this TV by itself."; focus goes from the last phone to nothing else.
 - [ ] The app's phone says "Connected · App" while the app is open, and the browser's phone "Browser" after its status.
 - [ ] A phone paired before this build says how it connects once it has connected again.
+
+## An enlarged poster beside the grid (24 December)
+
+In Movies, then in Series:
+
+- [ ] Five posters across and three whole rows, with the focused one enlarged on the right: its name, year, genre and length, its rating and badges, and what it's about.
+- [ ] Press an arrow, a press at a time: the enlarged poster, the name and the year change with each press. Rest: the poster sharpens and the rest fades in, with no blank poster in between.
+- [ ] Hold Down through a long category: the enlarged poster keeps up with focus and nothing stutters. What's under the name comes once you let go.
+- [ ] The focused row is the middle one of three, but for the first row and the last.
+- [ ] Continue Watching: a movie says what's left ("1 h 02 min left"); a series says "Resume S2, E4 · 18 min left", or "Up next" and the episode.
+- [ ] A title without a poster has its name on the enlarged plate, and under it.
+- [ ] Right on the last column stays there. Up from the top row goes to the tabs, and from the last column to Sort.
+- [ ] Left into the categories, then down them: the preview shows each category's first title. A locked category has none until it's opened with the PIN.
+- [ ] Open a title and press Back: focus is on its poster, and the preview has it too.
 
 ## Reporting a problem
 

@@ -20,6 +20,13 @@ object VodSamples {
     /** Part watched, for the Continue Watching category and the detail page. */
     private val movieProgress = mapOf("lighthouse" to 0.54f, "kite" to 0.38f, "carto" to 0.12f)
 
+    /** Minutes left of a movie that's part watched. */
+    private fun leftMinutes(id: String): Int? {
+        if (id == "lighthouse") return Sample.LastLighthouse.RESUME_LEFT_MINUTES
+        val minutes = Sample.movies.first { it.id == id }.minutes
+        return movieProgress[id]?.let { (minutes * (1f - it)).toInt() }
+    }
+
     private fun movieTitle(id: String): VodTitle {
         val movie = Sample.movies.first { it.id == id }
         val newest = Sample.recentlyAdded.indexOfFirst { it.id == id }
@@ -33,6 +40,9 @@ object VodSamples {
             added = (Sample.recentlyAdded.size - newest).toLong(),
         )
     }
+
+    /** [title] as far as it's been watched: its bar, and what's left of it. */
+    private fun started(title: VodTitle) = title.copy(progress = movieProgress[title.id], leftMinutes = leftMinutes(title.id))
 
     /** Which sample movies each category lists (the counts are the library's; only these have art). */
     private val movieLists = mapOf(
@@ -63,7 +73,7 @@ object VodSamples {
                 ids.map { id ->
                     movieTitle(id)
                         .copy(inMyList = id in movieLists.getValue("mylist"))
-                        .let { if (category == "continue") it.copy(progress = movieProgress[id]) else it }
+                        .let { if (category == "continue" || id == "lighthouse") started(it) else it }
                 }
             },
             profileName = Sample.maya.name,
@@ -95,7 +105,6 @@ object VodSamples {
     /** The Last Lighthouse in full (board 14); the other movies from their sample data, with poster backdrops. */
     fun movieDetail(id: String): MovieDetailUiState? {
         val movie = Sample.movies.firstOrNull { it.id == id } ?: return null
-        val leftMinutes = movieProgress[id]?.let { (movie.minutes * (1f - it)).toInt() }
         if (id == "lighthouse") {
             val lighthouse = Sample.LastLighthouse
             return MovieDetailUiState(
@@ -110,7 +119,7 @@ object VodSamples {
                 synopsis = lighthouse.SYNOPSIS,
                 cast = castPool.take(3),
                 director = lighthouse.DIRECTOR,
-                leftMinutes = lighthouse.RESUME_LEFT_MINUTES,
+                leftMinutes = leftMinutes(id),
                 moreLikeThis = lighthouse.moreLikeThis.map(::movieTitle),
                 audio = listOf(
                     "English · 5.1 · Dolby Digital Plus",
@@ -142,7 +151,7 @@ object VodSamples {
             synopsis = synopses[id].orEmpty(),
             cast = List(3) { castPool[(index + it * 3) % castPool.size] },
             director = directors[index % directors.size],
-            leftMinutes = leftMinutes,
+            leftMinutes = leftMinutes(id),
             moreLikeThis = Sample.recentlyAdded.map { it.id }.filter { it != id }.map(::movieTitle),
             audio = listOf("English · 5.1 · Dolby Digital Plus", "English · Stereo · AAC"),
             subtitles = listOf("English (CC)", "Spanish"),
@@ -282,4 +291,16 @@ object VodSamples {
             },
         )
     }
+
+    // ---- The preview beside the grid ----------------------------------------------------------------
+
+    /** What the preview adds to the movie or series [id], from its detail page. */
+    fun details(id: String): VodDetails? = movieDetail(id)?.let {
+        VodDetails(it.genres.firstOrNull(), it.minutes, it.year?.toString(), badges = it.badges - CLOSED_CAPTIONS, synopsis = it.synopsis, rating = movieRatings[id])
+    } ?: seriesDetail(id)?.let {
+        VodDetails(it.genres.firstOrNull(), years = it.years, seasons = it.seasons.size, badges = it.badges - CLOSED_CAPTIONS, synopsis = it.synopsis, rating = seriesFacts[id]?.rating)
+    }
+
+    /** The detail pages' badges have it; the preview leaves it to them. */
+    private const val CLOSED_CAPTIONS = "CC"
 }

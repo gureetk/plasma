@@ -87,6 +87,9 @@ object Formats {
     /** "1 h 02 min left", "18 min left" */
     fun left(d: Duration): String = "${duration(d)} left"
 
+    /** A title's rating out of ten: "8.2", "7.0". */
+    fun rating(outOfTen: Float): String = String.format(Locale.US, "%.1f", outOfTen)
+
     /** Thousands separators for counts: "1,284". Never use this for channel numbers. */
     fun count(n: Int): String = String.format(Locale.US, "%,d", n)
 

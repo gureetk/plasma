@@ -11,12 +11,14 @@ import ca.gureet.plasma.core.data.Progress
 import ca.gureet.plasma.core.data.Series
 import ca.gureet.plasma.core.data.SeriesDetails
 import ca.gureet.plasma.core.data.SeriesPage
+import ca.gureet.plasma.core.data.SeriesSummary
 import ca.gureet.plasma.core.design.PlasmaColors
 import ca.gureet.plasma.feature.vod.Backdrop
 import ca.gureet.plasma.feature.vod.EpisodeItem
 import ca.gureet.plasma.feature.vod.EpisodeRef
 import ca.gureet.plasma.feature.vod.EpisodesStatus
 import ca.gureet.plasma.feature.vod.Person
+import ca.gureet.plasma.feature.vod.VodDetails
 import ca.gureet.plasma.player.EngineId
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -24,6 +26,16 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.time.Duration
+import kotlinx.coroutines.awaitCancellation
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.flow.take
+import kotlinx.coroutines.flow.toList
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.test.runTest
 
 /** Movie and series pages from a source's catalog and its provider's details (brief 4.14, 4.16 and 5.9). */
 class VodPageStatesTest {
@@ -189,5 +201,43 @@ class VodPageStatesTest {
         assertEquals(EpisodesStatus.Ready, seriesPageState(seriesPage(emptyList(), read), words, true, failed = false).state.episodes)
         // A year alone isn't a range.
         assertEquals("2024", seriesPageState(seriesPage(emptyList(), read), words, true, failed = false).state.years)
+    }
+
+    /** The preview beside Movies' and Series' grids (docs/decisions.md, An enlarged poster beside the grid). */
+    @Test fun thePreviewSaysOfATitleWhatItsPageDoes() {
+        assertEquals(
+            VodDetails(genre = "Thriller", minutes = 118, years = "2026", badges = listOf("13+", "4K", "HDR", "5.1"), synopsis = "A harbour town, one long night.", rating = 7.4f),
+            neonDetails.preview(words),
+        )
+        val hd = FileVideo("h264", null, 1920, 1080, null, null)
+        assertEquals(
+            VodDetails(genre = "Sci-Fi", years = "2024–2026", seasons = 2, badges = listOf("16+", "HD"), synopsis = "A crew on the edge.", rating = 8.1f),
+            SeriesSummary("A crew on the edge.", listOf("Sci-Fi", "Drama"), 2024, 2026, 8.1f, "16+", seasons = 2, video = hd, audio = null).preview(words),
+        )
+        // A series whose page was never opened: what the catalog says of it.
+        assertEquals(
+            VodDetails(genre = "Sci-Fi", years = "2024", rating = 8.1f),
+            SeriesSummary(null, listOf("Sci-Fi"), 2024, null, 8.1f, null, seasons = null, video = null, audio = null).preview(words),
+        )
+    }
+
+    @Test fun thePreviewWaitsForAMoviesDetailsUnlessTheyCantBeRead() = runTest {
+        assertNull(moviePreview(flowOf(null), words) { awaitCancellation() }.first())
+
+        // They're there a moment after the read says so, and nothing shows for that moment.
+        val known = MutableStateFlow<MovieDetails?>(null)
+        val seen = moviePreview(known, words) {
+            delay(200)
+            backgroundScope.launch {
+                delay(20)
+                known.value = neonDetails
+            }
+            true
+        }
+        assertEquals(listOf(null, neonDetails.preview(words)), seen.distinctUntilChanged().take(2).toList())
+
+        // With no details to be had there's nothing to wait for, but last week's are better than none.
+        assertEquals(VodDetails(), moviePreview(flowOf(null), words) { false }.first { it != null })
+        assertEquals(neonDetails.preview(words), moviePreview(flowOf(neonDetails), words) { false }.first { it != null })
     }
 }

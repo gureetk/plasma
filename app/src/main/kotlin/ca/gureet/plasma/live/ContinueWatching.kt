@@ -83,6 +83,7 @@ internal fun continueMovies(entries: List<ContinueEntry>): List<VodTitle> = entr
         poster = entry.poster,
         caption = VodCaption.Movie(year = movie.year, genre = movie.genres.firstOrNull(), minutes = movie.duration?.toMinutes()?.toInt()?.takeIf { it > 0 }),
         progress = entry.progress?.fraction,
+        leftMinutes = entry.progress?.left?.let(::minutesLeft),
         year = movie.year ?: 0,
         added = entry.updated.toEpochMilli(),
     )
