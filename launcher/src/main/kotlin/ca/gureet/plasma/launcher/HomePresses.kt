@@ -32,6 +32,9 @@ internal class HomePresses {
     private var answeredAt = NEVER
     private var answer = false
 
+    /** When one answered a press the TV hadn't told of yet: until it does, its next word is of that press. */
+    private var untoldAt = NEVER
+
     /** Plasma's screen is in front, taking the remote's keys. */
     fun inFront(now: Long) {
         inFront = true
@@ -47,11 +50,16 @@ internal class HomePresses {
     /** The TV says Home was pressed. */
     fun pressed(now: Long) {
         told = true
-        // One press told twice, or told only once Plasma had answered it.
-        if (now - pressedAt < SAME_PRESS_MS) return
-        // Plasma can hear that it leaves the front a moment before it hears why.
-        val onPlasma = inFront || now - leftAt < JUST_LEFT_MS
-        waiting = onPlasma || waitingAt(now) != null
+        // One press told twice.
+        if (now - pressedAt < TOLD_TWICE_MS) return
+        // Or told only once an opening had answered it, with Plasma busy coming up.
+        val late = now - untoldAt < LATE_MS
+        untoldAt = NEVER
+        if (!late) {
+            // Plasma can hear that it leaves the front a moment before it hears why.
+            val onPlasma = inFront || now - leftAt < JUST_LEFT_MS
+            waiting = onPlasma || waitingAt(now) != null
+        }
         pressedAt = now
     }
 
@@ -67,9 +75,8 @@ internal class HomePresses {
             // A second opening for the press just answered.
             now - answeredAt < SAME_PRESS_MS -> Unit
             direct -> {
-                answer = now - leftAt < JUST_LEFT_MS
-                // The TV's word for this press, if it's still to come, is about a press answered.
-                pressedAt = now
+                answer = inFront || now - leftAt < JUST_LEFT_MS
+                untoldAt = now
             }
             // On a TV that doesn't tell: Plasma had been up a while, and left as long ago as a
             // launcher takes to come up.
@@ -87,8 +94,14 @@ internal class HomePresses {
         /** Before anything the boot clock says, with room to subtract it. */
         private const val NEVER = Long.MIN_VALUE / 2
 
-        /** Closer together than this, two words of a press are one press. */
+        /** Closer together than this, two words are of one press: nobody presses twice that fast. */
+        const val TOLD_TWICE_MS = 100L
+
+        /** Closer together than this, two openings are for one press. */
         const val SAME_PRESS_MS = 250L
+
+        /** How long after its press was answered the TV's word can still come. */
+        const val LATE_MS = 2_000L
 
         /** Plasma had left the front this lately as Home was pressed: it left for the press. */
         const val JUST_LEFT_MS = 1_000L

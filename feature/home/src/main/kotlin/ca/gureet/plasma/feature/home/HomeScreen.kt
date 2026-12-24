@@ -425,6 +425,9 @@ private class KeysWay {
  */
 private const val BELOW_MADE_QUIET_FRAMES = 2
 
+/** How many frames focus is waited for as Home opens afresh, where a sheet on its way out still holds it. */
+private const val FRAMES_TO_LET_GO = 10
+
 /** How far Home scrolls for Favorite Channels to fit, and at least for any first row. */
 private const val FIRST_SCROLL_PX = 120
 
@@ -745,14 +748,16 @@ fun HomeScreen(
         // The slide has its frames to itself, as what a key moves has.
         keysWay.until = maxOf(keysWay.until, SystemClock.uptimeMillis() + TURNS_AFTER_KEY_MS)
         cancelMove()
-        if (sheet != null) {
-            sheet = null
-            returnTo = null
-            // A sheet holds focus until it's on its way out: from the next frame on.
-            repeat(2) { withFrameNanos { } }
+        sheet = null
+        returnTo = null
+        // A sheet holds focus until it's on its way out, a frame or two from now. Whatever holds it
+        // longer isn't Home's to shut, and Home stays as it is under that.
+        var frames = 0
+        while (!liveTvTile.requestFocus()) {
+            if (frames++ == FRAMES_TO_LET_GO) return@LaunchedEffect
+            withFrameNanos { }
         }
         heroIndex = 0
-        liveTvTile.requestFocus()
         // The first row is in sight at the top, and goes back at once: a key straight after finds
         // it there. The rows below it go back once the slide has taken them out of sight; or if
         // focus goes down again before that, all but the one it's in.

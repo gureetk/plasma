@@ -72,6 +72,25 @@ class HomePressesTest {
         presses.left(93_000)
         presses.pressed(96_000)
         assertFalse(answered(96_300))
+        // Plasma was busy coming up, and hears of it once it's up: the same.
+        presses.inFront(96_350)
+        presses.left(110_000)
+        assertFalse(answered(150_000))
+        presses.inFront(150_050)
+        presses.pressed(150_900)
+        presses.left(153_000)
+        presses.pressed(156_000)
+        assertFalse(answered(156_300))
+        // And the next press on Plasma is one of its own.
+        presses.inFront(156_350)
+        presses.pressed(157_000)
+        presses.left(157_010)
+        assertTrue(answered(157_015))
+    }
+
+    @Test fun theIntentComingWithPlasmaStillInFrontIsOnPlasma() {
+        up()
+        assertTrue(answered(90_000))
     }
 
     // ---- With the Home Button Override ----
