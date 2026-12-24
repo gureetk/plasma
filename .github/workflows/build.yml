@@ -9,12 +9,12 @@ on:
       - 'site/**'
       - 'tools/site_*.py'
       - '.github/workflows/pages.yml'
-  # Only pull requests into main build by themselves. One stacked on another branch is checked on
-  # the developer's machine before it's pushed, and built here by hand when its APK is wanted
-  # (Actions › Build › Run workflow): the free plan has 2,000 minutes a month, and a build takes
-  # about 25.
+  # Only pull requests into main, or into a release branch (release/1.1, docs/decisions.md), build
+  # by themselves. One stacked on another branch is checked on the developer's machine before it's
+  # pushed, and built here by hand when its APK is wanted (Actions › Build › Run workflow): the free
+  # plan has 2,000 minutes a month, and a build takes about 25.
   pull_request:
-    branches: [main]
+    branches: [main, 'release/**']
     paths-ignore:
       - 'site/**'
       - 'tools/site_*.py'
