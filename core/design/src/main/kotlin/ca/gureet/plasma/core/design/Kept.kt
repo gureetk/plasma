@@ -65,11 +65,14 @@ import androidx.compose.ui.semantics.clearAndSetSemantics
  * It's [inFront] while it's the screen in front or the one coming in, and not from the moment it
  * starts to leave: then nothing in it need turn, count or be read.
  *
+ * In front, it can be asked to go back to how it opens there and then, with whoever asked looking
+ * on ([KeptScreenState.openAfresh]): [afresh] is how many times it has been.
+ *
  * A screen that's simply made, as every other screen is and as in tests and previews, is in front
  * at its first coming.
  */
 @Immutable
-data class ScreenShown(val inFront: Boolean = true, val under: Boolean = false, val coming: Int = 0)
+data class ScreenShown(val inFront: Boolean = true, val under: Boolean = false, val coming: Int = 0, val afresh: Int = 0)
 
 /**
  * How the screen around a composable shows. [KeptScreen] says for what's in it, down to wherever
@@ -108,6 +111,18 @@ class KeptScreenState internal constructor() {
     /** How many times it has come to the front from under another screen, or from nothing. */
     var comings: Int by mutableIntStateOf(0)
         internal set
+
+    /** How many times it has been asked to open afresh. */
+    internal var afresh: Int by mutableIntStateOf(0)
+        private set
+
+    /**
+     * Asks the screen in front to go back to how it opens, as a press of Home on Plasma's Home does
+     * ([ScreenShown.afresh]). One that isn't in front isn't asked: its next coming is an opening.
+     */
+    fun openAfresh() {
+        if (inFront) afresh++
+    }
 
     internal class Shows(val alpha: State<Float>, val settle: State<Float>) {
         var leaving by mutableStateOf(false)
@@ -167,7 +182,7 @@ fun KeptScreen(state: KeptScreenState, modifier: Modifier = Modifier, content: @
         if (!showing && focusInside) focus.clearFocus(force = true)
     }
     val gate = remember(state) { Modifier.focusProperties { if (!state.showing) canFocus = false } }
-    val shown = ScreenShown(inFront = state.inFront, under = !showing, coming = state.comings)
+    val shown = ScreenShown(inFront = state.inFront, under = !showing, coming = state.comings, afresh = state.afresh)
     CompositionLocalProvider(LocalScreenLeaving provides !shown.inFront, LocalScreenShown provides shown, LocalFocusGate provides gate) {
         // The fade is the whole screen's, in a layer while it fades, as the host fades a
         // destination; the settle moves what's in it, as [SettlingScreen] does.

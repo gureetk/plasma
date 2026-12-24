@@ -10,6 +10,7 @@ import androidx.activity.compose.setContent
 import androidx.compose.ui.res.stringResource
 import ca.gureet.plasma.core.design.component.LaunchHost
 import ca.gureet.plasma.launcher.HomeButton
+import ca.gureet.plasma.launcher.HomeReason
 
 /**
  * Plasma's one screen, which is also the TV's Home when Plasma is (brief 5.13, as `.HomeActivity`).
@@ -39,7 +40,8 @@ class MainActivity : ComponentActivity() {
 
     /** Opened by Home or at power-on, or by a reminder's Switch Now over another app (brief 5.7). */
     private fun opened(intent: Intent) {
-        graph.opened(HomeButton.reasonOf(intent))
+        val reason = HomeButton.reasonOf(intent)
+        graph.opened(reason, onPlasma = reason == HomeReason.Home && HomeButton.pressedOnPlasma(intent))
         ReminderOverlay.channelOf(intent)?.let(graph::watchFromReminder)
     }
 
@@ -54,11 +56,13 @@ class MainActivity : ComponentActivity() {
 
     override fun onResume() {
         super.onResume()
+        HomeButton.inFront()
         // Not at once: as the window goes small, Plasma can come forward for a moment before the app does.
         window.decorView.postDelayed(closeSmallWindow, BACK_FOR_GOOD_MS)
     }
 
     override fun onPause() {
+        HomeButton.left()
         window.decorView.removeCallbacks(closeSmallWindow)
         super.onPause()
     }
