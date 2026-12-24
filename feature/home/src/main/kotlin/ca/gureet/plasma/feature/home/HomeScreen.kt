@@ -28,9 +28,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.wrapContentHeight
-import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.itemsIndexed
-import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
@@ -116,6 +114,7 @@ import ca.gureet.plasma.core.design.component.PlasmaRow
 import ca.gureet.plasma.core.design.component.PosterTile
 import ca.gureet.plasma.core.design.component.ProgramSheet
 import ca.gureet.plasma.core.design.component.ProgressBar
+import ca.gureet.plasma.core.design.component.RowPlace
 import ca.gureet.plasma.core.design.component.SheetHost
 import ca.gureet.plasma.core.design.component.SheetOption
 import ca.gureet.plasma.core.design.component.TopBar
@@ -127,6 +126,7 @@ import ca.gureet.plasma.core.design.component.paintedOnce
 import ca.gureet.plasma.core.design.component.paintedOnceAt
 import ca.gureet.plasma.core.design.component.keepInView
 import ca.gureet.plasma.core.design.component.rememberNow
+import ca.gureet.plasma.core.design.component.rememberRowPlace
 import ca.gureet.plasma.core.design.icon.PlasmaIcon
 import ca.gureet.plasma.core.design.icon.PlasmaIcons
 import ca.gureet.plasma.core.design.plasmaStyle
@@ -140,8 +140,11 @@ import ca.gureet.plasma.player.VideoSlot
 import java.time.Duration
 import java.time.ZonedDateTime
 import java.time.temporal.ChronoUnit
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
 import ca.gureet.plasma.core.design.R as DesignR
 
 // ---- State ---------------------------------------------------------------------------------------
@@ -422,6 +425,9 @@ private class KeysWay {
  */
 private const val BELOW_MADE_QUIET_FRAMES = 2
 
+/** How many frames focus is waited for as Home opens afresh, where a sheet on its way out still holds it. */
+private const val FRAMES_TO_LET_GO = 10
+
 /** How far Home scrolls for Favorite Channels to fit, and at least for any first row. */
 private const val FIRST_SCROLL_PX = 120
 
@@ -457,7 +463,9 @@ private fun rowSize(row: HomeRow, continueEmpty: Boolean): RowSize = when (row) 
  *
  * Where it's kept made under the screens that open over it (#127), it reads how it shows from
  * [LocalScreenShown]: under another screen it goes back to how it opens, and each coming to the
- * front is an opening, with focus on the Live TV tile.
+ * front is an opening, with focus on the Live TV tile. Only its rows stay where they had been moved
+ * along to. Asked to open afresh in front, as Home pressed on Home does, it goes back to how it
+ * opens in sight, and its rows to their start.
  *
  * With [belowInTurns], the rows below the screen's edge are made in turns ([Turns], #127): each
  * row, and then each of its tiles, two tiles' worth at a frame ([TILES_A_FRAME]), with a row's
@@ -510,7 +518,9 @@ fun HomeScreen(
     var moving by remember { mutableStateOf<String?>(null) }
     var moveOrder by remember { mutableStateOf<List<String>?>(null) }
     var moveBase by remember { mutableStateOf<List<String>?>(null) }
-    val favoritesRow = rememberLazyListState()
+    // Each row's place: how far along it is, and where focus comes back into it.
+    val places = HomeRow.entries.associateWith { rememberRowPlace() }
+    val favoritesRow = places.getValue(HomeRow.Favorites).list
 
     // Kept made under another screen (#127), Home goes back to how it opens, there where nobody
     // sees it: at its top, the hero on its first item, nothing open or half done. Its next coming
@@ -729,6 +739,35 @@ fun HomeScreen(
         }
     }
 
+    // Home pressed on Home: it goes back to how it opens there and then. Nothing stays open or half
+    // done, and the page slides to its top as Back takes it there, focus on the Live TV tile. What
+    // was taken out or marked here stays so.
+    val afreshBefore = remember { shown.afresh }
+    LaunchedEffect(shown.afresh) {
+        if (shown.afresh == afreshBefore) return@LaunchedEffect
+        // The slide has its frames to itself, as what a key moves has.
+        keysWay.until = maxOf(keysWay.until, SystemClock.uptimeMillis() + TURNS_AFTER_KEY_MS)
+        cancelMove()
+        sheet = null
+        returnTo = null
+        // A sheet holds focus until it's on its way out, a frame or two from now. Whatever holds it
+        // longer isn't Home's to shut, and Home stays as it is under that.
+        var frames = 0
+        while (!liveTvTile.requestFocus()) {
+            if (frames++ == FRAMES_TO_LET_GO) return@LaunchedEffect
+            withFrameNanos { }
+        }
+        heroIndex = 0
+        // The first row is in sight at the top, and goes back at once: a key straight after finds
+        // it there. The rows below it go back once the slide has taken them out of sight; or if
+        // focus goes down again before that, all but the one it's in.
+        val firstRow = rows.firstOrNull()
+        if (firstRow != null) launch(start = CoroutineStart.UNDISPATCHED) { places.getValue(firstRow).backToStartInSight() }
+        snapshotFlow { scroll <= 0.px || focusedRow != null }.first { it }
+        for ((row, place) in places) if (row != firstRow && row != focusedRow) place.backToStart()
+        if (focusedRow == null) focusedArt = firstArt
+    }
+
     // The row with focus has gone, its last item with it: focus goes back to the Live TV tile.
     LaunchedEffect(focusedRow != null && rowIndex == null) {
         if (focusedRow != null && rowIndex == null && sheet == null) {
@@ -737,8 +776,9 @@ fun HomeScreen(
         }
     }
 
-    // The hero moves on every 10 s while it's on screen and doesn't have focus.
-    LaunchedEffect(heroAutoAdvance, heroFocused, section, state.hero.size, shown.inFront) {
+    // The hero moves on every 10 s while it's on screen and doesn't have focus, counted from its
+    // first item again as Home opens afresh.
+    LaunchedEffect(heroAutoAdvance, heroFocused, section, state.hero.size, shown.inFront, shown.afresh) {
         if (!heroAutoAdvance || !shown.inFront || heroFocused || section != HomeSection.Top || state.hero.size < 2) return@LaunchedEffect
         while (true) {
             delay(PlasmaMotion.HERO_ADVANCE_MS)
@@ -762,7 +802,7 @@ fun HomeScreen(
         rowFocus = rowFocus,
         returnTo = returnTo,
         sheetReturn = sheetReturn,
-        favoritesRow = favoritesRow,
+        places = places,
         moving = moving,
         onBackdrop = { focusedArt = it },
         onFavoriteOptions = { id ->
@@ -1382,7 +1422,8 @@ private class RowsContext(
     val rowFocus: Map<HomeRow, FocusRequester>,
     val returnTo: String?,
     val sheetReturn: FocusRequester,
-    val favoritesRow: LazyListState,
+    /** Each row's place: how far along it is, and where focus comes back into it. */
+    val places: Map<HomeRow, RowPlace>,
     /** The favorite being moved, if one is. */
     val moving: String?,
     val onBackdrop: (String?) -> Unit,
@@ -1400,6 +1441,7 @@ private class RowsContext(
 private fun HomeRowView(row: HomeRow, rows: RowsContext, turns: Turns?, modifier: Modifier) {
     val first = rows.firstOf.getValue(row)
     val whole = rows.rowFocus.getValue(row)
+    val rowPlace = rows.places.getValue(row)
     val actions = rows.actions
     when (row) {
         HomeRow.Favorites -> FavoriteChannels(
@@ -1410,22 +1452,22 @@ private fun HomeRowView(row: HomeRow, rows: RowsContext, turns: Turns?, modifier
             onOptions = rows.onFavoriteOptions,
             returnTo = rows.returnTo,
             sheetReturn = rows.sheetReturn,
-            state = rows.favoritesRow,
+            rowPlace = rowPlace,
             moving = rows.moving,
             turns = turns,
             modifier = modifier,
         )
-        HomeRow.ContinueWatching -> ContinueRow(rows.continueWatching, first, whole, actions.onContinue, rows.onContinueOptions, rows.onBackdrop, rows.returnTo, rows.sheetReturn, turns, modifier)
+        HomeRow.ContinueWatching -> ContinueRow(rows.continueWatching, first, whole, rowPlace, actions.onContinue, rows.onContinueOptions, rows.onBackdrop, rows.returnTo, rows.sheetReturn, turns, modifier)
         // Without a poster, a movie's name on the plate, as on Movies (the owner's #77), while the app looks for its own (#81).
         HomeRow.NewMovies -> PosterRow(
-            stringResource(R.string.new_in_movies), rows.state.newMovies, first, whole, actions.onMovie, actions.onSeeAllMovies, rows.onBackdrop, actions.onPosterless, turns, modifier,
+            stringResource(R.string.new_in_movies), rows.state.newMovies, first, whole, rowPlace, actions.onMovie, actions.onSeeAllMovies, rows.onBackdrop, actions.onPosterless, turns, modifier,
         )
         HomeRow.NewSeries -> PosterRow(
-            stringResource(R.string.new_in_series), rows.state.newSeries, first, whole, actions.onSeries, actions.onSeeAllSeries, rows.onBackdrop, actions.onSeriesPosterless, turns, modifier,
+            stringResource(R.string.new_in_series), rows.state.newSeries, first, whole, rowPlace, actions.onSeries, actions.onSeeAllSeries, rows.onBackdrop, actions.onSeriesPosterless, turns, modifier,
         )
-        HomeRow.UpcomingEvents -> UpcomingRow(rows.upcoming, first, whole, rows.onUpcoming, rows.onUpcomingOptions, rows.returnTo, rows.sheetReturn, turns, modifier)
-        HomeRow.RecentlyRecorded -> RecordedRow(rows.state.recorded, first, whole, actions.onRecording, actions.onSeeAllRecordings, rows.onBackdrop, turns, modifier)
-        HomeRow.Apps -> AppsRow(rows.state.apps, first, whole, actions, rows.onBackdrop, turns, modifier)
+        HomeRow.UpcomingEvents -> UpcomingRow(rows.upcoming, first, whole, rowPlace, rows.onUpcoming, rows.onUpcomingOptions, rows.returnTo, rows.sheetReturn, turns, modifier)
+        HomeRow.RecentlyRecorded -> RecordedRow(rows.state.recorded, first, whole, rowPlace, actions.onRecording, actions.onSeeAllRecordings, rows.onBackdrop, turns, modifier)
+        HomeRow.Apps -> AppsRow(rows.state.apps, first, whole, rowPlace, actions, rows.onBackdrop, turns, modifier)
     }
 }
 
@@ -1450,7 +1492,7 @@ private fun FavoriteChannels(
     onOptions: (String) -> Unit,
     returnTo: String?,
     sheetReturn: FocusRequester,
-    state: LazyListState,
+    rowPlace: RowPlace,
     /** The favorite being moved, if one is. */
     moving: String?,
     turns: Turns?,
@@ -1473,7 +1515,7 @@ private fun FavoriteChannels(
         PlasmaRow(
             gap = 28.px,
             modifier = Modifier.padding(top = 20.px).focusRequester(rowFocus),
-            state = state,
+            place = rowPlace,
             focusFallback = if (items.isEmpty()) FocusRequester.Default else first,
         ) {
             items(items.size, key = { items[it].channelId }) { i ->
@@ -1618,6 +1660,7 @@ private fun ContinueRow(
     continuing: List<ContinueItem>,
     first: FocusRequester,
     rowFocus: FocusRequester,
+    rowPlace: RowPlace,
     onContinue: (String) -> Unit,
     onOptions: (String) -> Unit,
     onBackdrop: (String?) -> Unit,
@@ -1638,7 +1681,7 @@ private fun ContinueRow(
                 color = PlasmaColors.Text3,
             )
         } else {
-            PlasmaRow(gap = 28.px, modifier = Modifier.padding(top = 24.px).focusRequester(rowFocus), focusFallback = first) {
+            PlasmaRow(gap = 28.px, modifier = Modifier.padding(top = 24.px).focusRequester(rowFocus), place = rowPlace, focusFallback = first) {
                 items(continuing.size, key = { continuing[it].id }) { i ->
                     val item = continuing[i]
                     // One hidden or removed: the rest slide along to fill its place (brief 2.6).
@@ -1756,6 +1799,7 @@ private fun PosterRow(
     posters: List<PosterItem>,
     first: FocusRequester,
     rowFocus: FocusRequester,
+    rowPlace: RowPlace,
     onOpen: (String) -> Unit,
     onSeeAll: () -> Unit,
     onBackdrop: (String?) -> Unit,
@@ -1768,7 +1812,7 @@ private fun PosterRow(
             PlasmaText(title, PlasmaType.Section, Modifier.alignBy(FirstBaseline))
             PlasmaText(stringResource(R.string.see_all), plasmaStyle(22f, 500), Modifier.alignBy(FirstBaseline), color = PlasmaColors.Text2)
         }
-        PlasmaRow(gap = 24.px, modifier = Modifier.padding(top = 22.px).focusRequester(rowFocus), focusFallback = first) {
+        PlasmaRow(gap = 24.px, modifier = Modifier.padding(top = 22.px).focusRequester(rowFocus), place = rowPlace, focusFallback = first) {
             itemsIndexed(posters, key = { _, poster -> poster.id }) { i, poster ->
                 // Without a poster, its name on the plate, as on Movies and Series (the owner's #77).
                 TileInTurn(turns, 168.px, 252.px) {
@@ -1816,6 +1860,7 @@ private fun UpcomingRow(
     items: List<UpcomingItem>,
     first: FocusRequester,
     rowFocus: FocusRequester,
+    rowPlace: RowPlace,
     onOpen: (UpcomingItem, live: Boolean) -> Unit,
     onOptions: (UpcomingItem) -> Unit,
     returnTo: String?,
@@ -1827,7 +1872,7 @@ private fun UpcomingRow(
     val reduceMotion = LocalReduceMotion.current
     Column(modifier) {
         PlasmaText(stringResource(R.string.upcoming_events), PlasmaType.Section, Modifier.padding(start = 96.px))
-        PlasmaRow(gap = 24.px, modifier = Modifier.padding(top = 20.px).focusRequester(rowFocus), focusFallback = first) {
+        PlasmaRow(gap = 24.px, modifier = Modifier.padding(top = 20.px).focusRequester(rowFocus), place = rowPlace, focusFallback = first) {
             itemsIndexed(items, key = { _, program -> program.id }) { i, program ->
                 val live = program.isOn(now)
                 // A program cancelled out of the row: the rest slide along (brief 2.6).
@@ -1952,6 +1997,7 @@ private fun RecordedRow(
     recorded: List<RecordedItem>,
     first: FocusRequester,
     rowFocus: FocusRequester,
+    rowPlace: RowPlace,
     onPlay: (RecordedItem) -> Unit,
     onSeeAll: () -> Unit,
     onBackdrop: (String?) -> Unit,
@@ -1964,7 +2010,7 @@ private fun RecordedRow(
             PlasmaText(stringResource(R.string.recently_recorded), PlasmaType.Section, Modifier.alignBy(FirstBaseline))
             PlasmaText(stringResource(R.string.see_all), plasmaStyle(22f, 500), Modifier.alignBy(FirstBaseline), color = PlasmaColors.Text2)
         }
-        PlasmaRow(gap = 28.px, modifier = Modifier.padding(top = 24.px).focusRequester(rowFocus), focusFallback = first) {
+        PlasmaRow(gap = 28.px, modifier = Modifier.padding(top = 24.px).focusRequester(rowFocus), place = rowPlace, focusFallback = first) {
             itemsIndexed(recorded, key = { _, recording -> recording.id }) { i, recording ->
                 TileInTurn(turns, 400.px, 225.px, HEAVY_PIECE) {
                     RecordedTile(
@@ -2059,10 +2105,10 @@ private fun recordedMeta(item: RecordedItem, now: ZonedDateTime): String {
 
 /** Home's Apps row (board 02): the apps in the user's order, then All Apps. */
 @Composable
-private fun AppsRow(apps: List<AppItem>, first: FocusRequester, rowFocus: FocusRequester, actions: HomeActions, onBackdrop: (String?) -> Unit, turns: Turns?, modifier: Modifier) {
+private fun AppsRow(apps: List<AppItem>, first: FocusRequester, rowFocus: FocusRequester, rowPlace: RowPlace, actions: HomeActions, onBackdrop: (String?) -> Unit, turns: Turns?, modifier: Modifier) {
     Column(modifier) {
         PlasmaText(stringResource(R.string.apps), PlasmaType.Section, Modifier.padding(start = 96.px))
-        PlasmaRow(gap = 24.px, modifier = Modifier.padding(top = 20.px).focusRequester(rowFocus), focusFallback = first) {
+        PlasmaRow(gap = 24.px, modifier = Modifier.padding(top = 20.px).focusRequester(rowFocus), place = rowPlace, focusFallback = first) {
             itemsIndexed(apps, key = { _, app -> app.packageName }) { i, app ->
                 TileInTurn(turns, 268.px, 151.px) {
                     PlasmaSurface(

@@ -89,6 +89,7 @@ import ca.gureet.plasma.feature.settings.SourceSettings
 import ca.gureet.plasma.integrations.watchnext.PlayNext
 import ca.gureet.plasma.integrations.watchnext.PlayNextItem
 import ca.gureet.plasma.launcher.AppsLayout
+import ca.gureet.plasma.launcher.HomeButton
 import ca.gureet.plasma.launcher.HomeReason
 import ca.gureet.plasma.launcher.TvApps
 import ca.gureet.plasma.launcher.TvInputs
@@ -263,8 +264,11 @@ sealed interface SourceTest {
     data class Failed(val error: Exception) : SourceTest
 }
 
-/** Plasma opened by Home or at power-on (brief 5.13): each opening is its own, even for the same reason. */
-class HomeOpening(val reason: HomeReason)
+/**
+ * Plasma opened by Home or at power-on (brief 5.13): each opening is its own, even for the same
+ * reason. [onPlasma] is Home pressed with Plasma's screen in front and in sight, not in another app.
+ */
+class HomeOpening(val reason: HomeReason, val onPlasma: Boolean = false)
 
 class PlasmaApplication : Application(), RecordingHost.Owner {
     lateinit var graph: AppGraph
@@ -292,6 +296,7 @@ class PlasmaApplication : Application(), RecordingHost.Owner {
         // Crashes and ANRs go to Plasma's own log, for Export Diagnostics (#131).
         graph.diagnostics.catchCrashes()
         graph.standby.start()
+        HomeButton.listen(this)
         graph.reminderClock.start()
         graph.reminderOverlay.start()
         graph.updates.start()
@@ -1976,11 +1981,12 @@ class AppGraph(private val context: Context) {
     /**
      * Plasma's screen was opened for [reason], or for none (an ordinary start). Home pressed as
      * the TV comes back on is the TV turning on, which When the TV Turns On already answers (5.20).
+     * Pressed [onPlasma] with the screensaver over its screens, Home only wakes them, as any key does.
      */
-    fun opened(reason: HomeReason?) {
+    fun opened(reason: HomeReason?, onPlasma: Boolean = false) {
         reason ?: return
         if (reason == HomeReason.Home && standby.waking) return
-        _homeOpening.value = HomeOpening(reason)
+        _homeOpening.value = HomeOpening(reason, onPlasma && !screensaverOverScreens.value)
     }
 
     /** The screen [opening] leads to is open. */

@@ -381,6 +381,9 @@ fun PlasmaApp() {
             }
             graph.openedFromPhone(open)
         }
+        // Home is kept made under the screen that opens over it, rather than made again at each
+        // Back to it (#127).
+        val keptHome = rememberKeptHome()
         // Opened by Home or at power-on (brief 5.13): Home Button, or When the TV Turns On, decides.
         val opening by graph.homeOpening.collectAsState()
         LaunchedEffect(opening, live) {
@@ -393,7 +396,13 @@ fun PlasmaApp() {
             }
             val last = if (live) graph.data.channels.lastWatched.first() else null
             when (now.reason) {
-                HomeReason.Home -> nav.afterHomeButton(graph.choices.homeButton, last)
+                HomeReason.Home -> {
+                    val onHome = now.onPlasma && nav.isAtHome()
+                    nav.afterHomeButton(graph.choices.homeButton, last)
+                    // Pressed on Plasma's Home, and leading nowhere else, it takes Home back to how
+                    // it opens. From another app or another screen, Home comes as it is.
+                    if (onHome && nav.isAtHome()) keptHome.screen.openAfresh()
+                }
                 HomeReason.PowerOn -> if (!live || !whoIsWatching(graph, nav)) nav.afterTvTurnsOn(graph.choices.tvTurnsOn, last)
             }
             graph.handled(now)
@@ -431,9 +440,6 @@ fun PlasmaApp() {
         LaunchedEffect(live, launchGate.isReady) {
             if (live && launchGate.isReady) graph.makePlayer()
         }
-        // Home is kept made under the screen that opens over it, rather than made again at each
-        // Back to it (#127).
-        val keptHome = rememberKeptHome()
         // Screensaver (Settings › Launcher & Home): how long Plasma waits for a key first, if at all.
         val idleMinutes = SettingsChoices(chosen).screensaverAfter.minutes
         IdleHost(
@@ -1830,6 +1836,9 @@ private fun NavHostController.openContinue(item: String) {
 private fun NavHostController.goHome() {
     popBackStack(HomeRoute, inclusive = false)
 }
+
+/** Home is the screen in front, or the one coming in. */
+private fun NavHostController.isAtHome(): Boolean = currentDestination?.hasRoute<HomeRoute>() == true
 
 /**
  * Full Screen from Multiview (brief 4.12): the player on the tile's channel, in place of Multiview,

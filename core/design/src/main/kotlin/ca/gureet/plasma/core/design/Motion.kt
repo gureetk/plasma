@@ -198,6 +198,19 @@ class SwapFade internal constructor() {
         alpha = this@SwapFade.alpha
         compositingStrategy = CompositingStrategy.ModulateAlpha
     }
+
+    /**
+     * Fades the content in now, for what changes without a key of its own to say so: call it in
+     * the same go as the change, and the new content never flashes in full.
+     */
+    internal suspend fun fadeIn() {
+        alpha = 0f
+        try {
+            animate(0f, 1f, animationSpec = PlasmaMotion.swap()) { value, _ -> alpha = value }
+        } finally {
+            alpha = 1f
+        }
+    }
 }
 
 /** What a [SwapFade] last saw: plain fields, for composition to compare against. */

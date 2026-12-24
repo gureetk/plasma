@@ -1913,6 +1913,22 @@ On the TV, Settings › Remote & Buttons › Phone Remote, with one phone paired
 - [ ] The app's phone says "Connected · App" while the app is open, and the browser's phone "Browser" after its status.
 - [ ] A phone paired before this build says how it connects once it has connected again.
 
+## Home pressed on Home (24 December)
+
+For the TV itself, with Home Button Override on or Google TV Home replaced, whichever it uses, and Settings › Launcher & Home › Home Button on Plasma Home. With the override, Google TV Home may show for a moment at each press, as before.
+
+- [ ] On Home, go right a few tiles in Favorite Channels and in two of the rows below, and stay there. Press Home → the page goes to its top, with focus on the Live TV tile. Go down the rows: each is at its start, and focus lands on its first tile.
+- [ ] Go right in Favorite Channels and press Back → Home's top, with the row where it was. Press Home → the row is back at its start.
+- [ ] Go right in a row, open another app from the TV's own menus or the Apps row, and press Home → Home as it was left. Press Home again → back to the start.
+- [ ] Press Home on the Guide or a movie's page → Home, at its top. Press Home again → its rows are back at their start too.
+- [ ] Press Home twice quickly in another app → Home, at the start.
+- [ ] Press Home on Home five times, a second or two apart → Plasma's Home stays, and Google TV Home is never left on screen.
+- [ ] Hold OK on a favorite, and with its options open press Home → they close, and Home goes back to the start. The same while moving a favorite: it's back in its old place.
+- [ ] After that, go right in a row, press Back and go down to it again → focus comes back to the tile it was on, as before.
+- [ ] Let Plasma's screensaver come up over Home's rows and press Home → Home as it was. Press Home again → back to the start.
+- [ ] Home on the phone remote, with Home on the TV → back to the start.
+- [ ] Settings › Launcher & Home › Home Button on TV Guide, then press Home on Home → the Guide, as before.
+
 ## An enlarged poster beside the grid (24 December)
 
 In Movies, then in Series:
