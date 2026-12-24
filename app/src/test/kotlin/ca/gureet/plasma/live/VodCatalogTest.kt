@@ -107,11 +107,13 @@ class VodCatalogTest {
         val started = neon.marked(TitleMarks(listed = setOf("home:7101"), progress = mapOf("home:7101" to Progress(Duration.ofMinutes(30), Duration.ofMinutes(120), watched = false))))
         assertTrue(started.inMyList)
         assertEquals(0.25f, started.progress)
+        assertEquals(90, started.leftMinutes)
         assertFalse(started.watched)
 
         val watched = neon.marked(TitleMarks(watched = setOf("home:7101")))
         assertTrue(watched.watched)
         assertNull(watched.progress)
+        assertNull(watched.leftMinutes)
         assertFalse(watched.inMyList)
     }
 

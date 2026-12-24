@@ -12,7 +12,6 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.requiredWidth
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -44,7 +43,6 @@ import ca.gureet.plasma.core.design.PlasmaMotion
 import ca.gureet.plasma.core.design.PlasmaShapes
 import ca.gureet.plasma.core.design.PlasmaSurface
 import ca.gureet.plasma.core.design.PlasmaText
-import ca.gureet.plasma.core.design.UnclippedLine
 import ca.gureet.plasma.core.design.boxShadow
 import ca.gureet.plasma.core.design.icon.PlasmaIcon
 import ca.gureet.plasma.core.design.icon.PlasmaIcons
@@ -164,26 +162,24 @@ fun CaptionedTile(
 }
 
 /**
- * A 2:3 poster (Movies and Series, boards 13 and 15). Focused, it grows from its top edge and shows
- * its caption centred underneath, wider than the poster if it needs to be. Without a [caption]
- * line the title still shows; [showCaption] false leaves both off (a detail page's small posters,
- * and Home's row, which sit too low for one). Without an [image], the title is set in type on the
- * plate, and [onNoImage] runs once, so the app can look for the title's own poster (the owner's
- * #81). The title is set there too while the image is on its way, and stays if it never comes
- * (#228).
+ * A 2:3 poster: 168 × 252 in Movies' and Series' grids and Home's row, smaller in Search and on a
+ * movie's page. Nothing is written under it, focused or not: beside a grid, the preview says what
+ * it is. Focused, it grows from its center, or from [pivot] where a row is short of room on one
+ * side. Without an [image], the [title] is set in type on the plate, [wordsPx] large, and
+ * [onNoImage] runs once, so the app can look for the title's own poster (#81). The title is set
+ * there too while the image is on its way, and stays if it never comes (#228).
  */
 @Composable
 fun PosterTile(
     image: String?,
     title: String,
-    caption: String?,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
-    width: Dp = 209.px,
-    height: Dp = 314.px,
+    width: Dp = 168.px,
+    height: Dp = 252.px,
     shape: Shape = PlasmaShapes.Poster,
-    pivot: TransformOrigin = TransformOrigin(0.5f, 0f),
-    showCaption: Boolean = true,
+    pivot: TransformOrigin = TransformOrigin.Center,
+    wordsPx: Float = 25f,
     badge: String? = null,
     progress: Float? = null,
     onLongClick: (() -> Unit)? = null,
@@ -219,8 +215,8 @@ fun PosterTile(
             if (wordsStandIn(image, arrival.there)) {
                 PlasmaText(
                     title,
-                    plasmaStyle(25f, 600, lineHeight = 1.18f, trackingPx = -0.2f),
-                    Modifier.align(Alignment.Center).padding(horizontal = 20.px),
+                    plasmaStyle(wordsPx, 600, lineHeight = 1.18f, trackingPx = -0.2f),
+                    Modifier.align(Alignment.Center).padding(horizontal = (wordsPx * WORDS_MARGIN).px),
                     color = PlasmaColors.Text2,
                     align = TextAlign.Center,
                     maxLines = 5,
@@ -231,20 +227,8 @@ fun PosterTile(
                 ProgressBar(progress, Modifier.align(Alignment.BottomStart).fillMaxWidth(), height = 5.px, track = PlasmaColors.white(0.25f), rounded = false)
             }
         }
-        if (focused && showCaption) {
-            Column(
-                Modifier
-                    .requiredWidth(width + 80.px)
-                    .offset(y = height + 38.px),
-                horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.spacedBy(3.px),
-            ) {
-                // Below the poster, outside its place in the grid, where text that clips draws nothing.
-                UnclippedLine(title, plasmaStyle(23f, 600), width + 80.px, color = PlasmaColors.Text)
-                if (caption != null) {
-                    UnclippedLine(caption, plasmaStyle(20f, 500, tabular = true), width + 80.px, color = PlasmaColors.Text2)
-                }
-            }
-        }
     }
 }
+
+/** The room at either side of a title set on a poster's plate, as a part of its size: 20 px at 25 px. */
+private const val WORDS_MARGIN = 0.8f

@@ -1819,13 +1819,11 @@ private fun PosterRow(
                     PosterTile(
                         image = poster.poster,
                         title = poster.title,
-                        caption = null,
                         onClick = { onOpen(poster.id) },
                         modifier = if (i == 0) Modifier.focusRequester(first) else Modifier,
                         width = 168.px,
                         height = 252.px,
                         pivot = TransformOrigin.Center,
-                        showCaption = false,
                         onFocusChanged = { if (it) onBackdrop(poster.poster) },
                         onNoImage = onNoImage?.let { find -> { find(poster.id) } },
                     )

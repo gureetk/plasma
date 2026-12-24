@@ -232,9 +232,9 @@ private fun Modifier.tightLineHeight(style: TextStyle): Modifier {
 
 /**
  * [text] on one line at most [maxWidth] wide, cut short with "…" by hand rather than clipped: for
- * a caption drawn below its tile, outside the tile's place in a lazy grid or row (a focused
- * poster's). Text that clips draws nothing there: a long movie name, cut short, didn't show under
- * its poster, on a TV or in tests.
+ * a caption drawn below its tile, outside the tile's place in a lazy grid or row (an app being
+ * moved). Text that clips draws nothing there: a name too long for its line didn't show at all, on
+ * a TV or in tests.
  */
 @Composable
 fun UnclippedLine(text: String, style: TextStyle, maxWidth: Dp, modifier: Modifier = Modifier, color: Color = Color.Unspecified) {

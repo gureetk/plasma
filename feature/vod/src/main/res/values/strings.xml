@@ -24,6 +24,8 @@
     <string name="enter_pin">Enter PIN</string>
     <string name="no_movies">No movies yet. Your sources’ movies show here once they’ve loaded.</string>
     <string name="no_series">No series yet. Your sources’ series show here once they’ve loaded.</string>
+    <!-- TalkBack's words for the star and number under the enlarged poster: "Rated 8.2 out of 10". -->
+    <string name="preview_rating">Rated %1$s out of 10</string>
 
     <string name="back_movies">Movies</string>
     <string name="back_series">Series</string>
