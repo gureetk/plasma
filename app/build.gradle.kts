@@ -34,7 +34,7 @@ fun releases(path: String) = repository?.let { "https://github.com/$it/releases/
 val shippedAbis = listOf("armeabi-v7a", "arm64-v8a")
 
 // Plasma's version (major.minor.patch, each part below 100). A v* tag of it is built and published by the Release workflow.
-val plasmaVersion = "1.0.0"
+val plasmaVersion = "1.1.0"
 fun versionCodeOf(version: String): Int {
     val parts = version.split(".").map { it.toInt() }
     require(parts.size == 3 && parts.all { it in 0..99 }) { "Plasma's version is major.minor.patch, each below 100: $version" }
