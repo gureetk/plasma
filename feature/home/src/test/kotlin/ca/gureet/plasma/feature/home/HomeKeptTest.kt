@@ -27,10 +27,14 @@ import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.hasContentDescription
+import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.onRoot
+import androidx.compose.ui.test.performKeyInput
+import androidx.compose.ui.test.pressKey
 import androidx.compose.ui.zIndex
 import ca.gureet.plasma.core.design.KeptScreen
 import ca.gureet.plasma.core.design.KeptScreenShows
+import ca.gureet.plasma.core.design.KeptScreenState
 import ca.gureet.plasma.core.design.PlasmaColors
 import ca.gureet.plasma.core.design.PlasmaMotion
 import ca.gureet.plasma.core.design.PlasmaSurface
@@ -51,14 +55,21 @@ import kotlin.math.roundToInt
  * Home is made once, however often another screen opens over it. And each time it comes back it's
  * the Home that opens: the same picture, point by point, as when it was first made, with focus on
  * the Live TV tile, wherever it was left and whatever was left open on it.
+ *
+ * Home pressed while it's in front (5.13) makes it that same Home where it is, and takes its rows
+ * back to their start with it: focus comes into each at its first tile, as the first time.
  */
 class HomeKeptTest : ScreenshotTest() {
     /** The screen in front: [HOME] or [OTHER]. */
     private var front by mutableIntStateOf(HOME)
     private var made = 0
+    private lateinit var kept: KeptScreenState
+
+    /** How often the app was told of a favorite's new place. */
+    private var moves = 0
 
     private fun show(heroAutoAdvance: Boolean = false) = screen {
-        val kept = rememberKeptScreen()
+        kept = rememberKeptScreen()
         Box(Modifier.fillMaxSize().background(PlasmaColors.Bg)) {
             AnimatedContent(
                 targetState = front,
@@ -75,7 +86,7 @@ class HomeKeptTest : ScreenshotTest() {
                     made++
                     onDispose { }
                 }
-                HomeScreen(HomeSamples.state, HomeActions(), heroAutoAdvance = heroAutoAdvance)
+                HomeScreen(HomeSamples.state, HomeActions(onMoveFavorite = { _, _ -> moves++ }), heroAutoAdvance = heroAutoAdvance)
             }
         }
     }
@@ -189,9 +200,179 @@ class HomeKeptTest : ScreenshotTest() {
         }
     }
 
+    // ---- Home pressed while it's in front (5.13) -------------------------------------------------
+
+    private fun pressHome() {
+        compose.runOnIdle { kept.openAfresh() }
+        compose.waitForIdle()
+    }
+
+    /**
+     * Down Home's rows from the Live TV tile, each entered at its first tile: how Home looks at
+     * each, the next row in sight below it. Then back at the top.
+     */
+    private fun downItsRows(look: (String) -> Unit) {
+        for (first in FIRST_TILES) {
+            press(Key.DirectionDown)
+            focusedOn(first)
+            look(first)
+        }
+        back()
+        focusedOn("Live TV")
+    }
+
+    @Test fun homePressedDownInItsRowsTakesThemAllBackToTheirStart() {
+        show()
+        focusedOn("Live TV")
+        val opens = picture()
+        val before = mutableMapOf<String, PixelMap>()
+        downItsRows { before[it] = picture() }
+        // Along each row in turn, down to the last.
+        for (first in FIRST_TILES) {
+            press(Key.DirectionDown)
+            focusedOn(first)
+            press(Key.DirectionRight, times = 2)
+        }
+        pressHome()
+        assertItIsTheHomeThatOpens(opens)
+        downItsRows { first ->
+            val apart = apart(before.getValue(first), picture())
+            assertTrue("On $first, Home's rows are $apart steps from how they came, at most", apart <= SAME)
+        }
+        assertEquals("Home is made once", 1, made)
+    }
+
+    @Test fun homePressedAtItsTopTakesTheRowUnderTheDockBackToo() {
+        show()
+        focusedOn("Live TV")
+        val opens = picture()
+        press(Key.DirectionDown)
+        press(Key.DirectionRight, times = 3)
+        back()
+        focusedOn("Live TV")
+        assertTrue("The first row shows where it had been moved along to", apart(opens, picture()) > SAME)
+        pressHome()
+        assertItIsTheHomeThatOpens(opens)
+        // From there on, the row keeps its place as before.
+        press(Key.DirectionDown)
+        focusedOn("Wildframe 4K")
+        press(Key.DirectionRight)
+        focusedOn("Northline News")
+        back()
+        press(Key.DirectionDown)
+        focusedOn("Northline News")
+    }
+
+    @Test fun homePressedOnAnotherOfItsTilesGoesBackToTheFirst() {
+        show()
+        focusedOn("Live TV")
+        val opens = picture()
+        press(Key.DirectionRight, times = 2)
+        pressHome()
+        assertItIsTheHomeThatOpens(opens)
+        // And from the top bar.
+        press(Key.DirectionUp, times = 2)
+        focused().assert(hasText("Home"))
+        pressHome()
+        assertItIsTheHomeThatOpens(opens)
+    }
+
+    @Test fun homePressedWithASheetOpenShutsIt() {
+        show()
+        focusedOn("Live TV")
+        val opens = picture()
+        press(Key.DirectionDown)
+        press(Key.DirectionRight, times = 2)
+        press(Key.Menu)
+        focused().assert(hasText("Remove from Favorites"))
+        pressHome()
+        assertItIsTheHomeThatOpens(opens)
+        press(Key.DirectionDown)
+        focusedOn("Wildframe 4K")
+    }
+
+    @Test fun homePressedWithAFavoriteBeingMovedPutsItBack() {
+        show()
+        focusedOn("Live TV")
+        val opens = picture()
+        press(Key.DirectionDown)
+        press(Key.Menu)
+        press(Key.DirectionDown)
+        focused().assert(hasText("Move"))
+        press(Key.DirectionCenter)
+        press(Key.DirectionRight, times = 5)
+        focusedOn("Wildframe 4K, moving")
+        pressHome()
+        assertItIsTheHomeThatOpens(opens)
+        assertEquals("The app keeps the order it had", 0, moves)
+        press(Key.DirectionDown)
+        focusedOn("Wildframe 4K")
+        press(Key.DirectionRight)
+        focusedOn("Northline News")
+    }
+
+    @Test fun homePressedOnAnotherOfItsHerosItemsGoesBackToTheFirst() {
+        show()
+        focusedOn("Live TV")
+        val opens = picture()
+        press(Key.DirectionUp)
+        press(Key.DirectionRight)
+        focused().assert(hasText("Atlas Station"))
+        pressHome()
+        assertItIsTheHomeThatOpens(opens)
+    }
+
+    @Test fun andItsHeroStaysOnTheFirstForAWholeTurnFromThere() {
+        show(heroAutoAdvance = true)
+        focusedOn("Live TV")
+        val opens = picture()
+        // Most of a turn before Home is pressed, and most of one after: longer than a turn in all.
+        compose.mainClock.advanceTimeBy(MOST_OF_A_TURN_MS)
+        pressHome()
+        compose.mainClock.advanceTimeBy(MOST_OF_A_TURN_MS)
+        compose.waitForIdle()
+        assertItIsTheHomeThatOpens(opens)
+        compose.mainClock.advanceTimeBy(MOST_OF_A_TURN_MS)
+        compose.waitForIdle()
+        assertTrue("Then it turns", apart(opens, picture()) > SAME)
+    }
+
+    /** The page takes 200 ms to slide to its top, and a key doesn't wait for it. */
+    @Test fun aKeyStraightAfterFindsItsRowsAtTheirStart() {
+        show()
+        focusedOn("Live TV")
+        // Two rows down, both moved along.
+        press(Key.DirectionDown)
+        press(Key.DirectionRight, times = 3)
+        press(Key.DirectionDown)
+        press(Key.DirectionRight, times = 2)
+        compose.mainClock.autoAdvance = false
+        compose.runOnIdle { kept.openAfresh() }
+        compose.waitForIdle()
+        repeat(FRAMES_TO_ANSWER) { compose.mainClock.advanceTimeByFrame() }
+        focusedOn("Live TV")
+        compose.onRoot().performKeyInput { pressKey(Key.DirectionDown) }
+        compose.mainClock.advanceTimeByFrame()
+        focusedOn("Wildframe 4K")
+        compose.mainClock.autoAdvance = true
+        compose.waitForIdle()
+        focusedOn("Wildframe 4K")
+        press(Key.DirectionDown)
+        focusedOn("Atlas Station")
+    }
+
     private companion object {
         const val HOME = 0
         const val OTHER = 1
+
+        /** The first tile of each of Home's rows, from the top down. */
+        val FIRST_TILES = listOf("Wildframe 4K", "Atlas Station", "Neon Tide", "Kingsway", "Reelbox")
+
+        /** Under the 10 s the hero stays on each of its items, and over half of it. */
+        const val MOST_OF_A_TURN_MS = 7_000L
+
+        /** Home is told, takes focus back to its top, and shows it: well before the slide is over. */
+        const val FRAMES_TO_ANSWER = 3
 
         /** Two pictures this near are the same picture: a step or two is rounding in a layer. */
         const val SAME = 2

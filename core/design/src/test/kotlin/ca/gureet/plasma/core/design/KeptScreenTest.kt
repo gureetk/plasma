@@ -353,6 +353,21 @@ class KeptScreenTest : ScreenshotTest() {
         assertEquals(ScreenShown(inFront = true, under = false, coming = 2), shown)
     }
 
+    /** Home pressed on Home (5.13): what's in it is told, and it's neither made again nor come to the front anew. */
+    @Test fun inFrontItIsAskedToOpenAfreshAndUnderAnotherScreenItIsNot() {
+        val state = kept()
+        compose.runOnIdle { state.openAfresh() }
+        compose.waitForIdle()
+        assertEquals(ScreenShown(inFront = true, under = false, coming = 1, afresh = 1), shown)
+        assertEquals("Made once", 1, made)
+        open(OTHER)
+        compose.runOnIdle { state.openAfresh() }
+        compose.waitForIdle()
+        assertEquals("Under the other screen", ScreenShown(inFront = false, under = true, coming = 1, afresh = 1), shown)
+        open(KEPT)
+        assertEquals(ScreenShown(inFront = true, under = false, coming = 2, afresh = 1), shown)
+    }
+
     /** A screen that isn't kept, as every other screen: in front, and never under. */
     @Test fun aScreenThatIsSimplyMadeIsInFront() {
         screen { Kept() }
