@@ -68,11 +68,11 @@ const val LIST_PIVOT = 0.3f
  * faster than an ease could follow. Focus can then go to the item without the list moving again.
  */
 fun LazyListState.jumpToPivot(index: Int, pivot: Float = LIST_PIVOT) =
-    requestScrollToItem(index, -(layoutInfo.viewportSize.height * pivot).roundToInt())
+    requestScrollToItem(index, layoutInfo.beforeContentPadding - (layoutInfo.viewportSize.height * pivot).roundToInt())
 
 /** [LazyListState.jumpToPivot] for a grid: the row of item [index] goes [pivot] of the way down. */
 fun LazyGridState.jumpToPivot(index: Int, pivot: Float = LIST_PIVOT) =
-    requestScrollToItem(index, -(layoutInfo.viewportSize.height * pivot).roundToInt())
+    requestScrollToItem(index, layoutInfo.beforeContentPadding - (layoutInfo.viewportSize.height * pivot).roundToInt())
 
 /**
  * A vertical list that keeps the focused item about 30 % of the way down while there's room to
@@ -109,10 +109,11 @@ fun PlasmaColumn(
 }
 
 /**
- * A grid of posters (Movies and Series, boards 13 and 15) that keeps the focused row about 30 % of
- * the way down while there's room to scroll, like [PlasmaColumn]. Focus comes back to the poster
- * that had it last. With [pivot] null it scrolls only as far as the focused row needs, for a grid
- * that shows two whole rows at a time (Recordings, board 17).
+ * A grid of posters that keeps the focused row [pivot] of the way down while there's room to
+ * scroll, like [PlasmaColumn]: about 30 %, or where the middle one of three whole rows starts
+ * (Movies and Series). Focus comes back to the poster that had it last. With [pivot] null it
+ * scrolls only as far as the focused row needs, for a grid that shows two whole rows at a time
+ * (Recordings, board 17).
  */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable

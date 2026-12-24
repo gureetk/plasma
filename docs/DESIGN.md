@@ -183,7 +183,7 @@ Build this first, as `core/design`. Every screen is made from these parts.
 | Top bar | wordmark in a 300 px slot on the left · centred tabs · gear, clock and avatar in a 300 px slot on the right |
 | List and detail | left list 290–350 px · gap 40–54 · content on the right |
 | Settings (tvOS style) | detail panel x 96, w 760 · list x 964, w 860 |
-| Poster grid | 6 columns, gap 28: 209 × 314 posters in 1394 px, with a 96 px row gap that leaves room for the focused caption |
+| Poster grid | 5 columns, gap 28, row gap 22: 168 × 252 posters in 952 px, with the focused one enlarged to 400 × 600 on their right |
 | Thumbnail grid | 4 columns, gap 28: about 327 × 184 (16:9) |
 | App grid | 6 columns, gap 28: 264 × 149 banners |
 | Home dock | 6 columns, gap 29: about 264 × 157 tiles |
@@ -270,7 +270,7 @@ Line height is about 1.06 for large titles and 1.3–1.4 for body text.
 
 - **Never** use a coloured focus ring, a glow in the accent colour, or underline-only focus.
 - Neighbours of the focused item never dim, except in modal states: in app move mode the others drop to 60 % opacity, and locked or unavailable items sit at 45–55 %.
-- Captions appear under the focused item only in the Movies and Series grids. Rows such as Continue Watching always show their captions.
+- Posters in the Movies and Series grids have no captions: the focused one is enlarged beside them, with its name under it (4.13). Rows such as Continue Watching always show their captions.
 
 **Compose:** implement focus once, as a modifier or wrapper such as `Modifier.plasmaFocus(kind = Tile | Row | Button | Cell)`, or by configuring tv-material `Surface` / `Card` scale, border, glow and colours. Animate with `graphicsLayer` scale and `tween(150, FastOutSlowInEasing)`.
 
@@ -303,7 +303,7 @@ Line height is about 1.06 for large titles and 1.3–1.4 for body text.
 - **Over video or art** (top left of thumbnails), the logo sits directly on a top scrim that runs from `rgba(0,0,0,.6)` to transparent over the top half.
 - **Logo fallback:** the channel name in Instrument Sans 600 on the plate.
 - **Programme art fallback** (EPG without images): a graphite card, `linear-gradient(#232327, #18181B)`, with the channel logo centred. See "Fight Night" in Search and the rows in Catch-up.
-- **Posters are 2:3** (209 × 314, 168 × 252, 150 × 225). **Thumbnails and backdrops are 16:9** (400 × 225, 352 × 198, 327 × 184, 192 × 108). Crop with a focal point.
+- **Posters are 2:3** (400 × 600, 168 × 252, 150 × 225). **Thumbnails and backdrops are 16:9** (400 × 225, 352 × 198, 327 × 184, 192 × 108). Crop with a focal point.
 - **Live thumbnails:** use the provider's snapshot image when there is one, then programme art, then the logo fallback.
 - **Backdrops** get left-to-right and bottom scrims so text over art stays at 4.5:1 or better.
 - **Avatars** are circular photo crops, or an icon on a graphite circle.
@@ -798,9 +798,11 @@ The rows are contextual: a VOD shows Restart, Audio and Subtitles, Picture Size,
   - a divider;
   - genres, from Action 1,204 to Thriller 1,115. The last visible item is faded to show the list scrolls.
 - **Header:** "Recently Added · 212 movies", plus a yellow-key **Sort** hint and a "Newest first ⌄" button.
-- **Grid:** 6 columns of 209 × 314 posters with a 96 px row gap. The focused poster scales to 1.08 and shows a caption: the title (23 px, weight 600) and "2025 · Drama · 2 h 14 min".
+- **Grid:** 5 columns of 168 × 252 posters, gap 28 and row gap 22: three whole rows. The focused poster scales to 1.08.
+- **Preview** (x 1424, w 400): the focused poster at 400 × 600, then the title (34 px, weight 600, at most two lines), "2025 · Drama · 1 h 02 min left" (or its length, when it hasn't been started), its rating and badges, and three or four lines of the synopsis.
 
 **Behaviour**
+- **Preview:** its poster, title, year and rating change with every press; the rest follows once focus has rested for 0.3 s. It never takes focus.
 - **Sort** options: Newest first, A–Z, Year, Rating.
 - **Long-press** offers Add to My List and Mark as Watched.
 
@@ -822,7 +824,7 @@ If the movie hasn't been started, the first button is **Play**.
 
 The same layout as Movies, with series categories:
 - **Categories:** New Episodes 86 (selected), Continue Watching 4, My List 9, Returning Soon 31, then genres.
-- **Focused caption:** "Atlas Station · Resume S2, E4 · 18 min left", with a progress bar on the poster.
+- **The preview's line:** "Resume S2, E4 · 18 min left", with a progress bar on the poster, or "2023–2026 · Crime · 3 Seasons".
 - **Poster badges:** "NEW EPISODE" and "NEW SEASON" at bottom left.
 
 ### 4.16 Series Detail (`16-series-detail`)

@@ -13,6 +13,7 @@ import javax.inject.Inject
 plugins {
     id("plasma.android.application")
     id("plasma.android.compose")
+    id("plasma.robolectric.tests")
     alias(libs.plugins.kotlin.serialization)
 }
 

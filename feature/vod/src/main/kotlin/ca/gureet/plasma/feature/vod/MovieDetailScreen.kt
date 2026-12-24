@@ -153,14 +153,12 @@ fun MovieDetailScreen(state: MovieDetailUiState, actions: MovieDetailActions, mo
                             PosterTile(
                                 image = title.poster,
                                 title = title.title,
-                                caption = null,
                                 onClick = { actions.onTitle(title.id) },
                                 width = 150.px,
                                 height = 225.px,
                                 shape = PlasmaShapes.PosterSmall,
                                 // Grows upwards: the row sits at the bottom of the screen.
                                 pivot = TransformOrigin(0.5f, 1f),
-                                showCaption = false,
                                 onNoImage = { actions.onPosterless(title.id) },
                             )
                         }

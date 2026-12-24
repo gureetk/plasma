@@ -180,11 +180,7 @@ internal fun seriesPageState(page: SeriesPage, words: VodWords, trailers: Boolea
         titleArt = null,
         backdrop = backdropOf(details?.backdrop ?: page.series.backdrop, page.series.poster),
         genres = details?.genres?.takeIf { it.isNotEmpty() } ?: VodRepository.genres(page.series.genre),
-        years = when {
-            first == null -> null
-            last == null || last <= first -> first.toString()
-            else -> words.years(first, last)
-        },
+        years = yearsText(first, last, words),
         badges = badges(details?.age, probed?.video, probed?.audio, words),
         synopsis = page.plot.orEmpty(),
         seasons = seasons,
@@ -197,6 +193,13 @@ internal fun seriesPageState(page: SeriesPage, words: VodWords, trailers: Boolea
         },
     )
     return SeriesScreen(state, ids)
+}
+
+/** "2024–2026", or "2024" when they're the same year or the [last] isn't known; null without a [first]. */
+internal fun yearsText(first: Int?, last: Int?, words: VodWords): String? = when {
+    first == null -> null
+    last == null || last <= first -> first.toString()
+    else -> words.years(first, last)
 }
 
 /** The art behind a page: its backdrop, or else its poster, enlarged and blurred (5.9). */
@@ -271,7 +274,7 @@ private fun containerName(extension: String): String = when (val name = extensio
 private fun frameRateText(rate: Float): String = String.format(Locale.US, "%.3f", rate).trimEnd('0').trimEnd('.')
 
 /** A running time to the nearest minute; none under half a minute. */
-private fun wholeMinutes(duration: Duration): Int? = ((duration.seconds + HALF_MINUTE) / MINUTE).toInt().takeIf { it > 0 }
+internal fun wholeMinutes(duration: Duration): Int? = ((duration.seconds + HALF_MINUTE) / MINUTE).toInt().takeIf { it > 0 }
 
 /** What's left, in minutes, rounded up: a minute left is never "0 min". */
 internal fun minutesLeft(left: Duration): Int = ((left.seconds + MINUTE - 1) / MINUTE).toInt().coerceAtLeast(1)

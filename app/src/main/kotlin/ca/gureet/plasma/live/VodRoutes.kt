@@ -14,8 +14,10 @@ import ca.gureet.plasma.R
 import ca.gureet.plasma.VodVisibility
 import ca.gureet.plasma.core.data.ContinueEntry
 import ca.gureet.plasma.core.data.Movie
+import ca.gureet.plasma.core.data.MovieDetails
 import ca.gureet.plasma.core.data.Progress
 import ca.gureet.plasma.core.data.Series
+import ca.gureet.plasma.core.data.SeriesSummary
 import ca.gureet.plasma.core.data.VodCategory
 import ca.gureet.plasma.core.data.VodRepository
 import ca.gureet.plasma.core.design.component.CountedItem
@@ -25,14 +27,18 @@ import ca.gureet.plasma.feature.vod.VodBrowseActions
 import ca.gureet.plasma.feature.vod.VodBrowseScreen
 import ca.gureet.plasma.feature.vod.VodBrowseUiState
 import ca.gureet.plasma.feature.vod.VodCaption
+import ca.gureet.plasma.feature.vod.VodDetails
 import ca.gureet.plasma.feature.vod.VodKind
 import ca.gureet.plasma.feature.vod.VodTitle
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.filterNotNull
+import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.flowOn
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 
 /**
@@ -77,9 +83,11 @@ internal data class TitleMarks(
     val watched: Set<String> = emptySet(),
 )
 
-/** A movie's or series' poster as the profile left it: on My List, part watched, or watched. */
-internal fun VodTitle.marked(marks: TitleMarks) =
-    copy(inMyList = id in marks.listed, watched = id in marks.watched, progress = marks.progress[id]?.fraction)
+/** A movie's or series' poster as the profile left it: on My List, part watched with what's left, or watched. */
+internal fun VodTitle.marked(marks: TitleMarks): VodTitle {
+    val progress = marks.progress[id]
+    return copy(inMyList = id in marks.listed, watched = id in marks.watched, progress = progress?.fraction, leftMinutes = progress?.left?.let(::minutesLeft))
+}
 
 private fun titleMarks(vod: VodRepository, kind: VodKind): Flow<TitleMarks> = when (kind) {
     VodKind.Movies -> combine(vod.myListMovieIds, vod.movieProgress) { listed, progress ->
@@ -104,7 +112,7 @@ internal fun vodCatalog(
         catalogOf(categories, smartNames, seen::isLocked) { names ->
             SmartLists(
                 recent.filter { seen.shows(it.categoryId, it.id) }.map { it.title(names).marked(marks) },
-                continueMovies(started.filter { seen.shows(it.playable.categoryId, it.playable.id) }).map { it.marked(marks).copy(progress = it.progress) },
+                continueMovies(started.filter { seen.shows(it.playable.categoryId, it.playable.id) }).map { it.marked(marks).copy(progress = it.progress, leftMinutes = it.leftMinutes) },
                 listed.filter { seen.shows(it.categoryId, it.id) }.map { it.title(names).marked(marks) },
             )
         }
@@ -169,8 +177,51 @@ internal fun vodTitles(
 }.flowOn(Dispatchers.Default)
 
 /**
- * A movie's poster: "2026 · Thrillers" under it when it has focus, with its category standing in
- * for the genre until its details load (4.13).
+ * What the preview beside the grid adds to the title [id] while focus rests on it (docs/decisions.md,
+ * An enlarged poster beside the grid): null until it's known. A movie's details are read from its
+ * provider as its page would read them, at most once a week, and no longer once focus moves on and
+ * this isn't collected. A series has what its catalog says of it and what its page read last: its
+ * provider only tells the rest with every episode, which is for the page.
+ */
+internal fun vodDetails(vod: VodRepository, kind: VodKind, id: String, words: VodWords): Flow<VodDetails?> = when (kind) {
+    VodKind.Movies -> moviePreview(vod.movieDetails(id), words) { vod.loadMovie(id) }
+    VodKind.Series -> vod.seriesSummary(id).map { it?.preview(words) ?: VodDetails() }
+}.distinctUntilChanged().flowOn(Dispatchers.Default)
+
+/**
+ * A movie's details as they're [known], once [read] has brought them, which it says with true; null
+ * until then. Where they can't be read there are none to wait for: it's empty, and the preview
+ * says what the list does.
+ */
+internal fun moviePreview(known: Flow<MovieDetails?>, words: VodWords, read: suspend () -> Boolean): Flow<VodDetails?> {
+    val unreadable = flow {
+        emit(false)
+        if (!read()) emit(true)
+    }
+    return combine(known, unreadable) { details, none -> details?.preview(words) ?: if (none) VodDetails() else null }
+}
+
+internal fun MovieDetails.preview(words: VodWords) = VodDetails(
+    genre = genres.firstOrNull(),
+    minutes = duration?.let(::wholeMinutes),
+    years = year?.toString(),
+    badges = badges(age, video, audio, words),
+    synopsis = plot.orEmpty(),
+    rating = rating,
+)
+
+internal fun SeriesSummary.preview(words: VodWords) = VodDetails(
+    genre = genres.firstOrNull(),
+    years = yearsText(firstYear, lastYear, words),
+    seasons = seasons,
+    badges = badges(age, video, audio, words),
+    synopsis = plot.orEmpty(),
+    rating = rating,
+)
+
+/**
+ * A movie's poster, and what's known of it before its details are read: "2026 · Thrillers", with
+ * its category standing in for the genre (4.13).
  */
 internal fun Movie.title(names: Map<String, String>) = VodTitle(
     id = id,
@@ -224,6 +275,7 @@ fun LiveVodBrowse(graph: AppGraph, kind: VodKind, profileName: String, actions: 
         }
     }.collectAsState(emptyList())
     var showing by rememberSaveable(kind) { mutableStateOf<String?>(null) }
+    val words = rememberVodWords()
     val current = catalog ?: return
     val category = showing?.takeIf { id -> current.categories.any { it.id == id } } ?: current.categories.firstOrNull()?.id
     val own = category == null || category in SMART
@@ -252,7 +304,7 @@ fun LiveVodBrowse(graph: AppGraph, kind: VodKind, profileName: String, actions: 
             locked = locked,
             ownCategories = ownCategories,
         ),
-        actions = remember(actions) {
+        actions = remember(actions, words) {
             VodBrowseActions(
                 onTab = actions.onTab,
                 onSettings = actions.onSettings,
@@ -270,6 +322,7 @@ fun LiveVodBrowse(graph: AppGraph, kind: VodKind, profileName: String, actions: 
                 // movie's (#81), and a series' (#228).
                 onPosterless = { id -> if (kind == VodKind.Movies) graph.data.posters.want(id) else graph.data.seriesPosters.want(id) },
                 onOwnCategory = { id, categoryId, add -> graph.setInOwnCategory(categoryId, id, add) },
+                details = { id -> vodDetails(vod, kind, id, words) },
             )
         },
     )

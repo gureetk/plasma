@@ -994,6 +994,30 @@ abstract class VodDao {
     @Query("SELECT * FROM series_details WHERE seriesId = :seriesId")
     abstract suspend fun seriesDetails(seriesId: String): SeriesDetailsEntity?
 
+    /** What a series' provider said of it, without its episodes: null until they've been read. */
+    @Query("SELECT * FROM series_details WHERE seriesId = :seriesId")
+    abstract fun observeSeriesDetails(seriesId: String): Flow<SeriesDetailsEntity?>
+
+    /** How many seasons a series has and the years they cover, by its episodes as they were last read. */
+    @Query(
+        """
+        SELECT COUNT(DISTINCT CASE WHEN season > 0 THEN season END) AS seasons, MIN(year) AS firstYear, MAX(year) AS lastYear
+        FROM episodes WHERE seriesId = :seriesId
+        """,
+    )
+    abstract suspend fun seriesSpan(seriesId: String): SeriesSpan
+
+    /** The first of a series' episodes, the specials last, whose file its provider probed; null when none was. */
+    @Query(
+        """
+        SELECT * FROM episodes WHERE seriesId = :seriesId AND COALESCE(
+            video_codec, video_profile, video_width, video_height, video_frameRate, video_hdr,
+            audio_codec, audio_channels, audio_language, audio_bitRate
+        ) IS NOT NULL ORDER BY season = 0, position LIMIT 1
+        """,
+    )
+    abstract suspend fun probedEpisode(seriesId: String): EpisodeEntity?
+
     /** A series' details with its episodes, read together, so one never shows without the other. */
     @Transaction
     @Query("SELECT * FROM series_details WHERE seriesId = :seriesId")
@@ -1028,6 +1052,9 @@ abstract class VodDao {
     @Query("SELECT * FROM episodes WHERE id = :id")
     abstract suspend fun episode(id: String): EpisodeEntity?
 }
+
+/** A series' seasons, the specials not counted, and the first and last year an episode of it aired. */
+data class SeriesSpan(val seasons: Int, val firstYear: Int?, val lastYear: Int?)
 
 /** A series as its provider last described it: what it said, and the episodes. */
 data class SeriesRead(

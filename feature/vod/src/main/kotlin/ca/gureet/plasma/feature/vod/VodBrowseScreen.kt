@@ -6,7 +6,6 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
@@ -39,6 +38,7 @@ import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextAlign
@@ -75,22 +75,53 @@ import java.time.Duration
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withTimeoutOrNull
 
-private const val COLUMNS = 6
+private const val COLUMNS = 5
 
 /** The rows of posters' shapes a category still loading shows, the last partly off the screen. */
-private const val SKELETON_ROWS = 3
+private const val SKELETON_ROWS = 4
 
 /** How long a held arrow waits for the title it moved to to be laid out before giving it focus. */
 private const val HELD_WAIT_MS = 1_000L
-private const val GRID_TOP_PX = 226
 
 /** Twelve category rows: the twelfth is cut off by the screen's edge and faded (board 13). */
 private const val CATEGORIES_HEIGHT_PX = 765
 
+/*
+ * The grid, in board pixels: five posters across, three whole rows and the top of a fourth, and
+ * the preview to its right.
+ */
+private const val GRID_LEFT_PX = 430
+private const val GRID_WIDTH_PX = 952
+private const val POSTER_WIDTH_PX = 168
+private const val POSTER_HEIGHT_PX = 252
+private const val COLUMN_GAP_PX = 28
+private const val ROW_GAP_PX = 22
+
+/** Where the first row's posters start. */
+private const val POSTERS_TOP_PX = 226
+
+/** The grid's own room over its first row and under its last, for a poster that grows with focus. */
+private const val GRID_ABOVE_PX = 18
+private const val GRID_BELOW_PX = 54
+private const val GRID_HEIGHT_PX = 1080 - POSTERS_TOP_PX + GRID_ABOVE_PX
+
+/** From the top of one row to the top of the next. */
+private const val ROW_PITCH_PX = POSTER_HEIGHT_PX + ROW_GAP_PX
+
+/** The focused row is the middle one of the three while there's room to scroll. */
+private const val FOCUSED_ROW = (GRID_ABOVE_PX + ROW_PITCH_PX) / GRID_HEIGHT_PX.toFloat()
+
+/** A title set on a poster's plate: longer words fit whole than at a poster's usual 25 px. */
+private const val POSTER_WORDS_PX = 20f
+
+private const val PREVIEW_LEFT_PX = 1424
+private const val PREVIEW_TOP_PX = 148
+
 /**
- * Movies and Series (boards 13 and 15, brief 4.13 and 4.15): categories on the left, then the
- * category's posters in a six-column grid. The focused poster grows and shows its caption. Yellow
- * steps through the sort orders, as does OK on the ⌄ button.
+ * Movies and Series (boards 13 and 15, brief 4.13 and 4.15): categories on the left, the
+ * category's posters five across, and the one with focus enlarged on the right with what's known
+ * of it ([VodPreview]; docs/decisions.md, An enlarged poster beside the grid). Yellow steps through
+ * the sort orders, as does OK on the ⌄ button.
  */
 @Composable
 fun VodBrowseScreen(state: VodBrowseUiState, actions: VodBrowseActions, modifier: Modifier = Modifier) {
@@ -212,9 +243,10 @@ fun VodBrowseScreen(state: VodBrowseUiState, actions: VodBrowseActions, modifier
         val gridFade = rememberSwapFade(Triple(category.id, sort, loaded != null))
         val nameFade = rememberSwapFade(category.id)
         // Kept as a layer while focus is in the grid or the categories (#127).
-        Row(Modifier.offset(430.px, 148.px).keptWhileStill().size(1394.px, 52.px), verticalAlignment = Alignment.CenterVertically) {
-            Row(Modifier.swapFade(nameFade), horizontalArrangement = Arrangement.spacedBy(14.px)) {
-                PlasmaText(category.name, plasmaStyle(32f, 600, trackingPx = -0.4f), Modifier.alignByBaseline())
+        Row(Modifier.offset(GRID_LEFT_PX.px, 148.px).keptWhileStill().size(GRID_WIDTH_PX.px, 52.px), verticalAlignment = Alignment.CenterVertically) {
+            Row(Modifier.weight(1f).padding(end = 24.px).swapFade(nameFade), horizontalArrangement = Arrangement.spacedBy(14.px)) {
+                // A long name is cut short, not the count or the order after it.
+                PlasmaText(category.name, plasmaStyle(32f, 600, trackingPx = -0.4f), Modifier.weight(1f, fill = false).alignByBaseline())
                 PlasmaText(
                     pluralStringResource(
                         if (state.kind == VodKind.Movies) R.plurals.movie_count else R.plurals.series_count,
@@ -226,7 +258,6 @@ fun VodBrowseScreen(state: VodBrowseUiState, actions: VodBrowseActions, modifier
                     color = PlasmaColors.Text3,
                 )
             }
-            Spacer(Modifier.weight(1f))
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(18.px)) {
                 ColorKeyHint(ColorKey.Yellow, stringResource(R.string.key_sort))
                 ChoiceButton(sort.label(state.kind), onClick = { sort = sort.next() }, modifier = Modifier.focusRequester(sortFocus))
@@ -234,22 +265,30 @@ fun VodBrowseScreen(state: VodBrowseUiState, actions: VodBrowseActions, modifier
         }
 
         if (locked) {
-            LockedCategory(category.name, state.kind, onUnlock = { actions.onUnlock(category.id, category.name) }, unlockFocus, Modifier.offset(430.px, (GRID_TOP_PX + 24).px).swapFade(gridFade))
+            LockedCategory(category.name, state.kind, onUnlock = { actions.onUnlock(category.id, category.name) }, unlockFocus, Modifier.offset(GRID_LEFT_PX.px, (POSTERS_TOP_PX + 24).px).swapFade(gridFade))
         } else if (loaded != null && titles.isEmpty()) {
             PlasmaText(
                 stringResource(if (state.kind == VodKind.Movies) R.string.empty_movies else R.string.empty_series),
                 plasmaStyle(23f, 400),
-                Modifier.offset(430.px, GRID_TOP_PX.px).swapFade(gridFade),
+                Modifier.offset(GRID_LEFT_PX.px, POSTERS_TOP_PX.px).swapFade(gridFade),
                 color = PlasmaColors.Text2,
             )
         } else if (loaded == null && longWait) {
-            PosterSkeletons(Modifier.offset(430.px, GRID_TOP_PX.px).swapFade(gridFade))
+            PosterSkeletons(Modifier.offset(GRID_LEFT_PX.px, POSTERS_TOP_PX.px).swapFade(gridFade))
+            Skeleton(
+                Modifier.offset(PREVIEW_LEFT_PX.px, PREVIEW_TOP_PX.px).swapFade(gridFade).size(PREVIEW_WIDTH_PX.px, PREVIEW_POSTER_HEIGHT_PX.px),
+                PlasmaShapes.Card,
+            )
         }
         // A new order starts at the row of the focused title, and a new category at its top, once its
         // titles have loaded.
         if (!locked) key(category.id, sort, loaded != null) {
-            // Only where the grid starts, so read without composing the screen again as focus moves.
-            val gridState = rememberLazyGridState(initialFirstVisibleItemIndex = Snapshot.withoutReadObservation { startIndex } / COLUMNS * COLUMNS)
+            // Only where the grid starts, so read without composing the screen again as focus moves:
+            // the focused title's row, in its place as the middle one.
+            val gridState = rememberLazyGridState(
+                initialFirstVisibleItemIndex = Snapshot.withoutReadObservation { startIndex } / COLUMNS * COLUMNS,
+                initialFirstVisibleItemScrollOffset = with(LocalDensity.current) { -ROW_PITCH_PX.px.roundToPx() },
+            )
             // A held Up or Down (the owner's ask, 1 November): focus moves on at once, more rows the
             // longer the key is held, the grid following without easing, and it stops at the first
             // and last rows. A press moves one row, as before.
@@ -268,7 +307,7 @@ fun VodBrowseScreen(state: VodBrowseUiState, actions: VodBrowseActions, modifier
                 val to = (row * COLUMNS + from % COLUMNS).coerceAtMost(titles.lastIndex)
                 if (to != from) {
                     focusedId = titles[to].id
-                    gridState.jumpToPivot(to)
+                    gridState.jumpToPivot(to, FOCUSED_ROW)
                     heldTo = focusedId
                 }
                 return true
@@ -288,14 +327,14 @@ fun VodBrowseScreen(state: VodBrowseUiState, actions: VodBrowseActions, modifier
             }
             PlasmaGrid(
                 columns = COLUMNS,
-                columnGap = 28.px,
-                rowGap = 96.px,
+                columnGap = COLUMN_GAP_PX.px,
+                rowGap = ROW_GAP_PX.px,
                 state = gridState,
-                // Room under the last row for its caption.
-                contentPadding = PaddingValues(bottom = 130.px),
+                pivot = FOCUSED_ROW,
+                contentPadding = PaddingValues(top = GRID_ABOVE_PX.px, bottom = GRID_BELOW_PX.px),
                 modifier = Modifier
-                    .offset(430.px, GRID_TOP_PX.px)
-                    .size(1394.px, (1080 - GRID_TOP_PX).px)
+                    .offset(GRID_LEFT_PX.px, (POSTERS_TOP_PX - GRID_ABOVE_PX).px)
+                    .size(GRID_WIDTH_PX.px, GRID_HEIGHT_PX.px)
                     .swapFade(gridFade)
                     .onFocusChanged {
                         gridHasFocus = it.hasFocus
@@ -309,11 +348,13 @@ fun VodBrowseScreen(state: VodBrowseUiState, actions: VodBrowseActions, modifier
                     PosterTile(
                         image = title.poster,
                         title = title.title,
-                        caption = title.caption.text(),
                         onClick = {
                             focusedId = title.id
                             actions.onOpen(title.id)
                         },
+                        width = POSTER_WIDTH_PX.px,
+                        height = POSTER_HEIGHT_PX.px,
+                        wordsPx = POSTER_WORDS_PX,
                         badge = title.badge,
                         progress = title.progress,
                         onLongClick = {
@@ -331,6 +372,20 @@ fun VodBrowseScreen(state: VodBrowseUiState, actions: VodBrowseActions, modifier
                     )
                 }
             }
+        }
+
+        // The title with focus, or the one focus would go to from the categories: it only reads
+        // which, so a move composes it again and not the screen (#127). A category's first title
+        // comes with its posters; a new order keeps the title it was on, and the preview with it.
+        val previewFade = rememberSwapFade(category.id to (loaded != null))
+        if (!locked) key(category.id) {
+            VodPreview(
+                title = { titles.getOrNull(startIndex) },
+                details = actions.details,
+                modifier = Modifier.offset(PREVIEW_LEFT_PX.px, PREVIEW_TOP_PX.px).swapFade(previewFade),
+                // Stepping through the categories, a category's first title waits to be read about as any other does.
+                atOnce = { !fresh },
+            )
         }
 
         // Add to Category leaves focus to its own sheet.
@@ -412,7 +467,7 @@ private class Named(val title: VodTitle, val key: String)
  */
 private fun List<VodTitle>.byName(): List<Named> = map { Named(it, Titles.sortKey(it.title)) }
 
-/** The caption under a focused poster, and the line under a detail page's buttons. */
+/** What's known of a title in one line: under its name in its options, and under a detail page's buttons. */
 @Composable
 internal fun VodCaption.text(): String = when (this) {
     is VodCaption.Movie -> listOfNotNull(year?.toString(), genre, minutes?.let { Formats.duration(Duration.ofMinutes(it.toLong())) }).joinToString(" · ")
@@ -468,10 +523,10 @@ private fun NoCatalog(state: VodBrowseUiState, actions: VodBrowseActions, modifi
 /** A category's titles still loading (#158): the shapes of the grid's posters, where they'll be. */
 @Composable
 private fun PosterSkeletons(modifier: Modifier) {
-    Column(modifier, verticalArrangement = Arrangement.spacedBy(96.px)) {
+    Column(modifier, verticalArrangement = Arrangement.spacedBy(ROW_GAP_PX.px)) {
         repeat(SKELETON_ROWS) {
-            Row(horizontalArrangement = Arrangement.spacedBy(28.px)) {
-                repeat(COLUMNS) { Skeleton(Modifier.size(209.px, 314.px), PlasmaShapes.Poster) }
+            Row(horizontalArrangement = Arrangement.spacedBy(COLUMN_GAP_PX.px)) {
+                repeat(COLUMNS) { Skeleton(Modifier.size(POSTER_WIDTH_PX.px, POSTER_HEIGHT_PX.px), PlasmaShapes.Poster) }
             }
         }
     }

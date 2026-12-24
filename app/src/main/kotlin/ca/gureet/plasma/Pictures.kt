@@ -10,6 +10,7 @@ import coil3.ImageLoader
 import coil3.annotation.ExperimentalCoilApi
 import coil3.decode.DataSource
 import coil3.network.ConnectivityChecker
+import coil3.network.DeDupeConcurrentRequestStrategy
 import coil3.network.HttpException
 import coil3.network.NetworkClient
 import coil3.network.NetworkFetcher
@@ -52,6 +53,10 @@ import okhttp3.Request
  *
  * So pictures have threads of their own, a picture let go stops coming at once, and none takes
  * longer than [PICTURE_CALL_SECONDS].
+ *
+ * And a picture wanted twice at once comes once: a poster still coming for Movies' grid when the
+ * enlarged one beside it asks for the same address. The second waits for the first, then reads
+ * what it left on the TV's storage; if the first is let go or fails, the second asks for itself.
  */
 
 /** How many pictures come from the network or the TV's storage at once, on threads of their own. */
@@ -67,11 +72,13 @@ internal const val PICTURE_CONNECT_SECONDS = 10L
 internal const val PICTURE_CALL_SECONDS = 30L
 
 /** Plasma's loader of pictures from the network, with [watch] told what each picture does. */
-@OptIn(ExperimentalCoilApi::class) // NetworkFetcher.Factory, for LettingGo.
+@OptIn(ExperimentalCoilApi::class) // NetworkFetcher.Factory, for LettingGo, and one call for a picture wanted twice.
 internal fun pictureLoader(context: Context, http: OkHttpClient, watch: PictureWatch): ImageLoader {
     val calls = pictureCalls(http, sizes = watch.sizes)
     return ImageLoader.Builder(context)
-        .components { add(NetworkFetcher.Factory(networkClient = { LettingGo(calls) })) }
+        .components {
+            add(NetworkFetcher.Factory(networkClient = { LettingGo(calls) }, concurrentRequestStrategy = { DeDupeConcurrentRequestStrategy() }))
+        }
         .fetcherCoroutineContext(Dispatchers.IO.limitedParallelism(PICTURE_FETCHES))
         .decoderCoroutineContext(Dispatchers.IO.limitedParallelism(PICTURE_DECODES))
         .eventListenerFactory(watch)

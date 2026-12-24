@@ -191,6 +191,26 @@ data class SeriesDetails(
 )
 
 /**
+ * What's known of a series without reading its episodes for it (the preview beside Series' grid):
+ * the catalog's, and what its page read when it was last opened.
+ */
+data class SeriesSummary(
+    val plot: String?,
+    val genres: List<String>,
+    val firstYear: Int?,
+    /** The year of its latest episode. */
+    val lastYear: Int?,
+    /** Out of 10. */
+    val rating: Float?,
+    val age: String?,
+    /** The specials not counted; null until its episodes have been read. */
+    val seasons: Int?,
+    /** The first episode's that its provider probed. */
+    val video: FileVideo?,
+    val audio: FileAudio?,
+)
+
+/**
  * A Stalker portal's way to a movie's or an episode's file (brief 7.1), which becomes an address
  * only when it plays: [cmd], and the [episode] it picks when that's a whole season's or series'.
  */
@@ -399,6 +419,29 @@ class VodRepository(
     }
 
     private suspend fun categoryName(id: String): String? = db.vod().category(id)?.let { it.customName ?: it.name }
+
+    /** What a movie's provider says of it, kept current; null until [loadMovie] has read it. */
+    fun movieDetails(id: String): Flow<MovieDetails?> = db.vod().observeMovieDetails(id).distinctUntilChanged().map { it?.toDetails() }
+
+    /** What's known of a series, kept current; null when there's no such series. Nothing is asked of its provider. */
+    fun seriesSummary(id: String): Flow<SeriesSummary?> =
+        combine(db.vod().observeSeries(id).distinctUntilChanged(), db.vod().observeSeriesDetails(id).distinctUntilChanged()) { series, details ->
+            if (series == null) return@combine null
+            // Its episodes are read together with its details: none of these without them.
+            val span = if (details != null) db.vod().seriesSpan(id) else null
+            val probed = if (details != null) db.vod().probedEpisode(id) else null
+            SeriesSummary(
+                plot = details?.plot ?: series.plot,
+                genres = genres(details?.genre).ifEmpty { genres(series.genre) },
+                firstYear = listOfNotNull(details?.year ?: series.year, span?.firstYear).minOrNull(),
+                lastYear = span?.lastYear,
+                rating = details?.rating ?: series.rating,
+                age = details?.age,
+                seasons = span?.seasons?.takeIf { it > 0 },
+                video = probed?.video?.toInfo(),
+                audio = probed?.audio?.toInfo(),
+            )
+        }
 
     /**
      * Reads a movie's details from its provider, unless they were read in the last week. False

@@ -161,6 +161,21 @@ interface ArrivalImageResolver : ImageResolver {
 }
 
 /**
+ * An [ImageResolver] that can enlarge a picture there are smaller copies of on screen, and follow
+ * focus among them without a wait ([PreviewImage]).
+ */
+interface PreviewImageResolver : ImageResolver {
+    /**
+     * [model]'s painter for a picture cropped to cover [size] (pixels). Until focus has [rested]
+     * on it, the copy in memory, at once: the grid's, most often, and null when there's none.
+     * Nothing is fetched or decoded for it, so it can change with every press. Once focus has, the
+     * picture decoded for [size], taking the copy's place as it comes in.
+     */
+    @Composable
+    fun preview(model: String, size: IntSize, rested: Boolean): Painter?
+}
+
+/**
  * Whether [PlasmaImage]'s picture has come ([PlasmaImage]'s `arrival`), for words that stand in for
  * it until it does (#228): a poster's title.
  */
@@ -247,6 +262,52 @@ fun PlasmaImage(
     val painter = model?.let {
         if (drawnSize != null) sizedPainter(it, drawnSize.width * zoom, drawnSize.height * zoom, contentScale) else LocalImageResolver.current.painter(it)
     }
+    Painted(model, painter, modifier, contentScale, alignment, placeholder, colorFilter, zoom, zoomPivot, cover, arrival)
+}
+
+/**
+ * The picture of what has focus, enlarged beside the smaller pictures focus moves among: the
+ * poster in Movies' and Series' preview, filling [size]. While focus moves, held keys included,
+ * it's the copy in memory, which changes in the frame that focus does; once focus has [rested] on
+ * it, it's decoded for its own size and takes the copy's place, where the resolver can do so
+ * ([PreviewImageResolver]). [cover] and [arrival] are told as [PlasmaImage] tells them. While
+ * there's no picture it draws nothing, so what's under it shows.
+ */
+@Composable
+fun PreviewImage(
+    model: String?,
+    rested: Boolean,
+    size: DpSize,
+    modifier: Modifier = Modifier,
+    cover: PictureCover? = null,
+    arrival: PictureArrival? = null,
+) {
+    val resolver = LocalImageResolver.current
+    val painter = model?.let {
+        if (resolver is PreviewImageResolver) {
+            resolver.preview(it, with(LocalDensity.current) { IntSize(size.width.roundToPx(), size.height.roundToPx()) }, rested)
+        } else {
+            resolver.painter(it)
+        }
+    }
+    Painted(model, painter, modifier.size(size), placeholder = Color.Transparent, cover = cover, arrival = arrival)
+}
+
+/** [painter], which is [model]'s, drawn as [PlasmaImage] says, or [placeholder] while there's none. */
+@Composable
+private fun Painted(
+    model: String?,
+    painter: Painter?,
+    modifier: Modifier,
+    contentScale: ContentScale = ContentScale.Crop,
+    alignment: Alignment = Alignment.Center,
+    placeholder: Color = PlasmaColors.Surface2,
+    colorFilter: ColorFilter? = null,
+    zoom: Float = 1f,
+    zoomPivot: TransformOrigin? = null,
+    cover: PictureCover? = null,
+    arrival: PictureArrival? = null,
+) {
     if (arrival != null) {
         val there = model != null && painter != null && arrived(model, painter)
         SideEffect { arrival.there = there }

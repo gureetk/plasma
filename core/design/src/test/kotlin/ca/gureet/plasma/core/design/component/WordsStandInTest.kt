@@ -32,7 +32,7 @@ class WordsStandInTest : ScreenshotTest() {
 
     private fun poster() = screen {
         CompositionLocalProvider(LocalImageResolver provides coming) {
-            PosterTile(image = "https://images.home.lan/neon-tide.jpg", title = "Neon Tide", caption = null, onClick = {})
+            PosterTile(image = "https://images.home.lan/neon-tide.jpg", title = "Neon Tide", onClick = {})
         }
     }
 
