@@ -113,7 +113,7 @@ internal fun VodPreview(
     Column(modifier) {
         PreviewPoster(shown, rested = shown.id == restedOn)
         // Kept as a layer while the poster in the grid grows (#127).
-        Column(Modifier.padding(top = 20.px).keptWhileStill().size(PREVIEW_WIDTH_PX.px, PREVIEW_WORDS_HEIGHT_PX.px)) {
+        Column(Modifier.padding(top = 19.px).keptWhileStill().size(PREVIEW_WIDTH_PX.px, PREVIEW_WORDS_HEIGHT_PX.px)) {
             PlasmaText(shown.title, TitleStyle, color = PlasmaColors.Text, maxLines = 2)
             PreviewLine(shown, later, fade)
             PreviewRating(shown, later, fade)
@@ -158,7 +158,7 @@ private fun PreviewLine(title: VodTitle, later: VodDetails?, fade: SwapFade) {
     val first = title.firstPart(later)
     val rest = if (later == null) emptyList() else title.laterParts(later, hasFirst = first != null)
     Row(
-        Modifier.padding(top = 7.px).heightIn(min = 28.px),
+        Modifier.padding(top = 6.px).heightIn(min = 28.px),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(8.px),
     ) {
@@ -239,5 +239,5 @@ private fun PreviewRating(title: VodTitle, later: VodDetails?, fade: SwapFade) {
 /** What the title is about: as many lines as there's room for under its name, four at most. */
 @Composable
 private fun ColumnScope.PreviewSynopsis(text: String, fade: SwapFade) {
-    PlasmaText(text, SynopsisStyle, Modifier.padding(top = 14.px).weight(1f, fill = false).swapFade(fade), color = PlasmaColors.Text2, maxLines = 4)
+    PlasmaText(text, SynopsisStyle, Modifier.padding(top = 12.px).weight(1f, fill = false).swapFade(fade), color = PlasmaColors.Text2, maxLines = 4)
 }
