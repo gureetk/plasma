@@ -1039,11 +1039,12 @@ fun addSource(graph: AppGraph, form: AddSourceForm): SourceAdding {
 
 /**
  * Save on Edit (brief 4.20): the new details are checked and the channels load again; if that
- * fails, the source stays as it was.
+ * fails, the source stays as it was. The guide follows in the background, and at a new address the
+ * movies and series after it.
  */
 suspend fun save(graph: AppGraph, sourceId: String, form: AddSourceForm): ConnectOutcome = try {
     val sources = graph.data.sources
-    val imported = sources.keepingOnFailure(sourceId) {
+    val imported = graph.data.editSource(sourceId) {
         val details = detailsOf(form)
         when (form.type) {
             SourceType.Xtream -> sources.updateXtream(sourceId, form.server, form.username, form.password, form.name, details)
@@ -1052,8 +1053,10 @@ suspend fun save(graph: AppGraph, sourceId: String, form: AddSourceForm): Connec
         }
         graph.data.importer.importChannels(sourceId)
     }
-    graph.importGuide(sourceId)
     val source = sources.get(sourceId)
+    // Not read yet, or not from this address (PlasmaData.editSource). A playlist has none.
+    val catalogDue = source?.type?.hasCatalog == true && source.vodRefreshedAt == null
+    if (catalogDue) graph.importTheRest(sourceId) else graph.importGuide(sourceId)
     ConnectOutcome.Connected(
         name = source?.name ?: form.name,
         activeUntil = source?.expiresAt?.atZone(ZoneId.systemDefault())?.toLocalDate(),
