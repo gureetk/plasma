@@ -279,7 +279,7 @@ class PhoneRemoteHost(private val graph: AppGraph, private val context: Context,
     private fun inPlasma(key: RemoteKey, down: Boolean) {
         if (key == RemoteKey.Home) {
             // What Plasma's Home button does (5.13).
-            if (down) graph.opened(HomeReason.Home)
+            if (down) graph.opened(HomeReason.Home, onPlasma = true)
             return
         }
         val code = codeOf(key)
