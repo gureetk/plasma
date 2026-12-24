@@ -33,7 +33,17 @@ data class FakeTitle(
 )
 
 /** An episode of a series the fake server lists, its title as panels write it. */
-data class FakeEpisode(val id: String, val season: Int, val number: Int, val title: String, val minutes: Int?)
+data class FakeEpisode(
+    val id: String,
+    val season: Int,
+    val number: Int,
+    val title: String,
+    val minutes: Int?,
+    /** "2026-02-14" */
+    val aired: String? = null,
+    /** The server looked into its file: 1080p H.264, with 5.1 AAC. */
+    val probed: Boolean = false,
+)
 
 /**
  * An Xtream server for tests, serving the boards' made-up world (brief appendix A) to whoever signs
@@ -222,7 +232,7 @@ class FakeXtreamServer : AutoCloseable {
                         """"episodes":""" + listed.groupBy { it.season }.entries.joinToString(",", "{", "}") { (season, list) ->
                             "\"$season\":" + list.joinToString(",", "[", "]") { e ->
                                 """{"id":"${e.id}","episode_num":"${e.number}","season":$season,"title":"${e.title}","container_extension":"mkv",""" +
-                                    """"info":{${e.minutes?.let { "\"duration_secs\":${it * 60}" }.orEmpty()}}}"""
+                                    """"info":{${episodeInfo(e)}}}"""
                             }
                         } + "}",
                 )
@@ -230,6 +240,12 @@ class FakeXtreamServer : AutoCloseable {
             else -> MockResponse(body = "[]")
         }
     }
+
+    private fun episodeInfo(episode: FakeEpisode) = listOfNotNull(
+        episode.minutes?.let { "\"duration_secs\":${it * 60}" },
+        episode.aired?.let { "\"releasedate\":\"$it\"" },
+        """"video":{"codec_name":"h264","width":1920,"height":1080},"audio":{"codec_name":"aac","channels":6}""".takeIf { episode.probed },
+    ).joinToString(",")
 
     private fun categoryList(list: List<Pair<String, String>>) =
         list.joinToString(",", "[", "]") { (id, name) -> """{"category_id":"$id","category_name":"$name"}""" }

@@ -53,6 +53,12 @@ class FormatsTest {
         assertEquals("1,284", Formats.count(1284))
     }
 
+    @Test fun ratings() {
+        assertEquals("8.2", Formats.rating(8.2f))
+        assertEquals("7.0", Formats.rating(7f))
+        assertEquals("10.0", Formats.rating(9.96f))
+    }
+
     @Test fun sizes() {
         assertEquals("212 GB", Formats.size(212_000_000_000))
         assertEquals("500 GB", Formats.size(500_000_000_000))

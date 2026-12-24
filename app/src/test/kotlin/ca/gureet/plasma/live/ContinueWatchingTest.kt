@@ -61,6 +61,7 @@ class ContinueWatchingTest {
         assertEquals(listOf("home:7101"), movies.map { it.id })
         assertEquals(VodCaption.Movie(year = 2026, genre = "Thriller", minutes = 118), movies.single().caption)
         assertEquals(56f / 118f, movies.single().progress!!, 0.0001f)
+        assertEquals(62, movies.single().leftMinutes)
 
         val series = continueSeries(listOf(neon, reckoning, quietSide))
         assertEquals(listOf("home:8101", "home:8101"), series.map { it.id })
