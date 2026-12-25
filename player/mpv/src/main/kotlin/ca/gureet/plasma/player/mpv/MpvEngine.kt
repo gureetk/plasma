@@ -398,10 +398,14 @@ class MpvEngine private constructor(
         setWindowSize(frame.width(), frame.height())
     }
 
+    /**
+     * mpv lets go of the surface but keeps its window, on no output: it builds the picture again
+     * only in a window it has. Hardware decoding stops without a surface, and with it mpv closed
+     * the window too, so a stream moving to the small window went on there as sound alone.
+     */
     private fun detachSurface() {
         if (!surfaceAttached) return
         mpv.setPropertyString("vo", "null")
-        mpv.setOptionString("force-window", "no")
         mpv.detachSurface()
         surfaceAttached = false
     }
