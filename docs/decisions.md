@@ -1650,7 +1650,14 @@ Posters and logos whose pictures don't load are found before they're on screen, 
 |---|---|---|
 | The address and the code | Wherever Plasma shows a QR code for a phone or a computer's browser, it also shows the address to open instead and the code to type there, the code as large as Add a Source has it, in two halves ("7KQ 4MZ"): Add a Source, Replace Google TV Home, Phone Remote, Edit in a Browser, Export Diagnostics, Report a Problem, Back Up Settings and Restore from Backup. | The QR code carries the code and the address alone doesn't: a page opened by typing its address asks for it. Replace Google TV Home's page asks for "the code under the QR code" and the screen had none; the sheets had it at the end of a line of small type. |
 | Replace Google TV Home's phone card | While its phone page starts, a blank plate where the QR code goes; on a TV no phone can reach, no plate, and the card says to connect the TV first, as Add a Source's does. | It showed the board's own QR code until the page had started, and on a TV without a network for good. |
-docs/testing.md
+
+## Java that older Android doesn't have (25 December 2026)
+
+| Topic | Choice | Why |
+|---|---|---|
+| What went wrong | On Android 8 to 12, a phone opening one of Plasma's pages (Add a Source, Phone Remote, Edit in a Browser and the rest) crashed Plasma, and a Stalker portal couldn't be used. The plain Kotlin modules called `InputStream.readNBytes`, and `URLEncoder.encode` and `URLDecoder.decode` with a charset, which Android has only since 13. They read a request's body in a loop now, and give the charset by its name, which Android has always taken. | Those modules are compiled against the JDK, which has these methods, and Android's lint doesn't look at modules with no Android in them. Plasma is for Android 8.0 and later. |
+| Keeping it so | `OlderAndroidTest` in `app` looks through the compiled plain modules for every method and field of Java's they use, and fails on one that Android got after Plasma's oldest version, by the Android SDK's own list (`api-versions.xml`). Where there's no SDK it's skipped. | The Android modules have lint's NewApi check, and the plain ones had nothing. A test on the JDK can't see it, since the methods are there. |
+
 ## The first release, 1.0.0 (23 November 2026, #133)
 
 | Topic | Choice | Why |
