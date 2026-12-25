@@ -1,8 +1,8 @@
 name: App check
 
-# Plasma Dev itself on Android emulators, driven with a remote's keys. This round: 1.1.0's last build,
-# whole: put over 1.0.0's code, a source sent from a phone's page, channels playing, Movies and Series,
-# Home pressed, and the small window. Runs only on the branch it's on, and isn't meant to be merged.
+# Plasma Dev itself on Android emulators, driven with a remote's keys. This round: a playing channel
+# moved to the small window and back, with an app of the check's own over Plasma, in this version and
+# in 1.0.0's code. Runs only on the branch it's on, and isn't meant to be merged.
 
 on:
   push:
@@ -13,38 +13,33 @@ permissions:
   actions: read
 
 env:
-  # The Build run whose APKs are checked, and Plasma Dev as of 1.0.0's code.
-  BUILD_RUN: "51718252171"
+  BUILD_RUN: "51713679087"
   BEFORE: dev-668
 
 jobs:
-  device:
-    name: ${{ matrix.name }}, ${{ matrix.flow }}
+  small:
+    name: ${{ matrix.device.name }}, small window
     runs-on: ubuntu-latest
-    timeout-minutes: 60
+    timeout-minutes: 45
     strategy:
       fail-fast: false
       matrix:
-        include:
-          - { name: Android TV 14, flow: sample, api: 34, target: android-tv, arch: x86, abi: armeabi-v7a, before: old }
-          - { name: Android TV 14, flow: own, api: 34, target: android-tv, arch: x86, abi: armeabi-v7a, before: old }
-          - { name: Android 14, flow: own, api: 34, target: google_apis, arch: x86_64, abi: arm64-v8a, before: old }
-          - { name: Android 11, flow: sample, api: 30, target: google_apis, arch: x86_64, abi: armeabi-v7a, before: old }
-          # 1.0.0's code can't take a source from a phone there.
-          - { name: Android 11, flow: own, api: 30, target: google_apis, arch: x86_64, abi: armeabi-v7a, before: "" }
+        device:
+          - { name: Android 15, api: 35, abi: arm64-v8a }
+          - { name: Android 14, api: 34, abi: arm64-v8a }
+          - { name: Android 13, api: 33, abi: arm64-v8a }
+          - { name: Android 12, api: 31, abi: arm64-v8a }
+          - { name: Android 11, api: 30, abi: armeabi-v7a }
     steps:
       - uses: actions/checkout@v7
       - name: The APKs
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          # The build may still be on its way.
-          for try in $(seq 100); do
-            gh run download "$BUILD_RUN" -R "$GITHUB_REPOSITORY" -n plasma-dev -D new && break
-            sleep 15
-          done
+          gh run download "$BUILD_RUN" -R "$GITHUB_REPOSITORY" -n plasma-dev -D new
           gh release download "$BEFORE" -R "$GITHUB_REPOSITORY" -p 'app-ar*-dev.apk' -D old
           ls -la new old
+          bash emulator/other.sh
       - name: Test pictures and the provider
         run: |
           sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg python3-pil fonts-dejavu-core > /dev/null
@@ -59,23 +54,16 @@ jobs:
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
           sudo udevadm control --reload-rules
           sudo udevadm trigger --name-match=kvm
-      - name: Which APK comes before
-        env:
-          BEFORE_APK: ${{ matrix.before && format('old/app-{0}-dev.apk', matrix.abi) || '' }}
-        run: echo "OLD_APK=$BEFORE_APK" >> "$GITHUB_ENV"
       - name: Check
         uses: reactivecircus/android-emulator-runner@v2
         with:
-          api-level: ${{ matrix.api }}
-          target: ${{ matrix.target }}
-          arch: ${{ matrix.arch }}
+          api-level: ${{ matrix.device.api }}
+          target: google_apis
+          arch: x86_64
           profile: tv_1080p
           cores: 4
           ram-size: 3072M
           disk-size: 6144M
           emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim -camera-back none
           disable-animations: false
-          script: python3 emulator/app.py ${{ matrix.flow }} ca.gureet.plasma.dev new/app-${{ matrix.abi }}-dev.apk "$OLD_APK" ${{ matrix.abi }}
-      - name: What the provider was asked for
-        if: always()
-        run: cat provider.log | cut -c1-160 | uniq -c | tail -150
+          script: python3 emulator/small2.py ca.gureet.plasma.dev ${{ matrix.device.abi }} 4 new=new/app-${{ matrix.device.abi }}-dev.apk old=old/app-${{ matrix.device.abi }}-dev.apk
