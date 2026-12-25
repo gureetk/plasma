@@ -248,13 +248,14 @@ class RemoteServer(
                 when {
                     request.path == WS_PATH -> upgrade(socket, request)
                     // Settings shows the address without the page's path ("Or open 192.168.1.42:8484
-                    // and enter"), so the address alone leads to the page, a code with it.
-                    request.path == "/" -> Http.redirect(out, request.query["code"]?.let { "$PAGE_PATH?code=${URLEncoder.encode(it, Charsets.UTF_8)}" } ?: PAGE_PATH)
+                    // and enter"), so the address alone leads to the page, a code with it. By the
+                    // charset's name, here and for a logo: Android takes a charset only since 13.
+                    request.path == "/" -> Http.redirect(out, request.query["code"]?.let { "$PAGE_PATH?code=${URLEncoder.encode(it, Charsets.UTF_8.name())}" } ?: PAGE_PATH)
                     request.path == PAGE_PATH || request.path == "$PAGE_PATH/" ->
                         Http.respondWith(out, 200, HTML, page.html().toByteArray(Charsets.UTF_8), pagePolicy())
                     request.path.startsWith(LOGO_PATH) -> {
                         // The id as the page sent it, percent-encoded; a "+" in it is a "+".
-                        val channelId = URLDecoder.decode(request.path.removePrefix(LOGO_PATH).replace("+", "%2B"), Charsets.UTF_8)
+                        val channelId = URLDecoder.decode(request.path.removePrefix(LOGO_PATH).replace("+", "%2B"), Charsets.UTF_8.name())
                         val logo = handler.logo(channelId)
                         if (logo == null) Http.respond(out, 404, null) else Http.respondWith(out, 200, logo.second, logo.first, IMAGE_POLICY, cache = true)
                     }

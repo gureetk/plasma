@@ -281,7 +281,8 @@ class EditorServer(
         if (request.headers["host"] != host) return Reply.status(421)
         val path = request.path
         return when {
-            path == "/" -> Reply.redirect(request.query["code"]?.let { "$PAGE_PATH?code=${URLEncoder.encode(it, Charsets.UTF_8)}" } ?: PAGE_PATH)
+            // By the charset's name, here and for a logo: Android takes a charset only since 13.
+            path == "/" -> Reply.redirect(request.query["code"]?.let { "$PAGE_PATH?code=${URLEncoder.encode(it, Charsets.UTF_8.name())}" } ?: PAGE_PATH)
             path.startsWith(API_PATH) -> api(request, path.removePrefix(API_PATH))
             path.startsWith(LOGO_PATH) -> logo(request, path.removePrefix(LOGO_PATH))
             request.method != "GET" -> Reply.status(405)
@@ -485,7 +486,7 @@ class EditorServer(
         val session = sessions.values.firstOrNull { same(it.media, media) } ?: return Reply.status(404)
         session.lastActive = now()
         // The id as the page sent it, percent-encoded; a "+" in it is a "+".
-        val channelId = runCatching { URLDecoder.decode(rest.substringAfter('/', "").replace("+", "%2B"), Charsets.UTF_8) }.getOrNull() ?: return Reply.status(404)
+        val channelId = runCatching { URLDecoder.decode(rest.substringAfter('/', "").replace("+", "%2B"), Charsets.UTF_8.name()) }.getOrNull() ?: return Reply.status(404)
         val logo = backend.logo(channelId) ?: return Reply.status(404)
         return Reply(200, logo.type, logo.bytes, IMAGE_POLICY, cache = true)
     }
