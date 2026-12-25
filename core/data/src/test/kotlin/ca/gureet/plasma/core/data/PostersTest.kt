@@ -13,6 +13,7 @@ import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
+import org.junit.Assert.fail
 import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -24,6 +25,8 @@ import java.time.Instant
 import java.time.ZoneId
 import java.time.ZoneOffset
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.mapNotNull
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.runTest
 
 /**
@@ -268,5 +271,157 @@ class PostersTest {
         // The placeholder twelve times, and Neon Tide's and Movie 1's own: all on one server.
         assertEquals(listOf("media.home.lan" to 14), servers.map { it.server to it.pictures })
         assertEquals(1, db.pictures().foundPosters().moviesFound)
+    }
+
+    // ---- A source at another address ------------------------------------------------------------
+
+    /** Another server with the same titles, under the same ids, and its own copy of each picture. */
+    private fun anotherServer(): FakeXtreamServer {
+        fun own(picture: String): String = picture.replace("media.home.lan", "pictures.home.lan")
+        fun copied(titles: List<FakeTitle>): List<FakeTitle> =
+            titles.map { title -> title.copy(poster = title.poster?.let { own(it) }, detailsPosters = title.detailsPosters.map { own(it) }) }
+        val other = FakeXtreamServer()
+        other.movies = copied(xtream.movies)
+        other.series = copied(xtream.series)
+        return other
+    }
+
+    /** Save on Edit (brief 4.20), with [server]'s address. */
+    private suspend fun edit(source: Source, server: FakeXtreamServer) {
+        data.editSource(source.id) {
+            data.sources.updateXtream(source.id, server.baseUrl, "viewer", password = "", name = null)
+            data.importer.importChannels(source.id)
+        }
+    }
+
+    private suspend fun details(movie: String): MovieDetails = data.vod.moviePage(movie).first()!!.details!!
+
+    @Test fun aNewAddressForgetsThePostersFoundAtTheOldOne() = runTest {
+        val source = catalog()
+        val movie = "${source.id}:7101"
+        assertTrue(data.vod.findPoster(movie))
+        assertEquals("https://media.home.lan/posters/movie-1.jpg", shown()["Movie 1"])
+
+        anotherServer().use { other ->
+            edit(source, other)
+            // Its name shows until its poster is found there, however lately it was looked for.
+            assertEquals(null, shown()["Movie 1"])
+            assertTrue(data.vod.findPoster(movie))
+            assertEquals("https://pictures.home.lan/posters/movie-1.jpg", shown()["Movie 1"])
+
+            // The catalog is read again too, though it was read just now, and what's found there stays.
+            assertEquals("https://media.home.lan/posters/neon-tide.jpg", shown()["Neon Tide"])
+            data.refreshStale()
+            assertEquals("https://pictures.home.lan/posters/neon-tide.jpg", shown()["Neon Tide"])
+            assertEquals("https://pictures.home.lan/posters/movie-1.jpg", shown()["Movie 1"])
+        }
+    }
+
+    @Test fun aNewAddressForgetsThePicturesInTitlesDetails() = runTest {
+        val source = catalog()
+        val movie = "${source.id}:7101"
+        data.vod.loadMovie(movie)
+        val read = details(movie)
+        assertEquals("https://media.home.lan/posters/movie-1.jpg", read.poster)
+        assertEquals("https://img.example/7101-wide.jpg", read.backdrop)
+
+        anotherServer().use { other ->
+            edit(source, other)
+            // The rest stays until they're read again, which they are as its page opens, however lately they were.
+            assertEquals(read.copy(poster = null, backdrop = null), details(movie))
+            assertTrue(data.vod.loadMovie(movie))
+            assertEquals(read.copy(poster = "https://pictures.home.lan/posters/movie-1.jpg"), details(movie))
+        }
+    }
+
+    @Test fun aNewAddressForgetsSeriesPostersAndKeepsTheirEpisodes() = runTest {
+        val source = seriesCatalog()
+        val series = "${source.id}:8101"
+        assertTrue(findSeriesPoster(series))
+        assertTrue(data.vod.loadSeries(series))
+
+        anotherServer().use { other ->
+            edit(source, other)
+            assertEquals(null, shownSeries()["Series 1"])
+            // Continue Watching goes by the episodes: they stay until they're read again.
+            assertEquals(4, data.vod.seriesPage(series).first()!!.episodes.size)
+            assertTrue(findSeriesPoster(series))
+            assertEquals("https://pictures.home.lan/posters/series-1.jpg", shownSeries()["Series 1"])
+        }
+    }
+
+    @Test fun whatsInContinueWatchingIsReadAgainAtANewAddress() = runTest {
+        val source = catalog()
+        val movie = "${source.id}:7101"
+        val series = "${source.id}:8101"
+        data.vod.loadMovie(movie)
+        data.vod.loadSeries(series)
+        data.vod.savePlace(data.vod.playable(Playable.Kind.Movie, movie)!!, Duration.ofMinutes(40), Duration.ofMinutes(118))
+        data.vod.savePlace(data.vod.playable(Playable.Kind.Episode, "${source.id}:9102")!!, Duration.ofMinutes(10), Duration.ofMinutes(49))
+        suspend fun wide() = data.vod.continueWatching(since = null, nextEpisodes = true).first().associate { it.playable.title to it.wide }
+        assertEquals(mapOf("Movie 1" to "https://img.example/7101-wide.jpg", "Atlas Station" to null), wide())
+
+        anotherServer().use { other ->
+            edit(source, other)
+            assertEquals(mapOf<String, String?>("Movie 1" to null, "Atlas Station" to null), wide())
+            // After the catalog, without their pages being opened.
+            data.refreshStale()
+            assertEquals(mapOf("Movie 1" to "https://img.example/7101-wide.jpg", "Atlas Station" to null), wide())
+            assertEquals(clock.now().toEpochMilli(), db.vod().seriesDetails(series)?.fetchedAt)
+        }
+    }
+
+    @Test fun titlesLookedForInThisRunAreLookedForAgainAtANewAddress() = runTest {
+        val source = catalog()
+        val movie = "${source.id}:7101"
+        backgroundScope.launch { data.posters.run() }
+        suspend fun found() = data.vod.moviePage(movie).mapNotNull { it?.movie?.poster }.first()
+        data.posters.want(movie)
+        assertEquals("https://media.home.lan/posters/movie-1.jpg", found())
+
+        anotherServer().use { other ->
+            edit(source, other)
+            data.posters.want(movie)
+            assertEquals("https://pictures.home.lan/posters/movie-1.jpg", found())
+        }
+    }
+
+    @Test fun whatWasBeingReadAtTheOldAddressIsntKept() = runTest {
+        val source = catalog()
+        val movie = data.vod.lookUpPoster("${source.id}:7101")!!
+        val series = data.vod.lookUpSeriesPoster("${source.id}:8101")!!
+        anotherServer().use { other -> edit(source, other) }
+
+        data.vod.keepPosters(listOf(movie))
+        data.vod.keepSeriesPosters(listOf(series))
+        assertEquals(null, shown()["Movie 1"])
+        assertEquals(null, db.vod().movie("${source.id}:7101")?.artCheckedAt)
+        assertEquals(null, db.vod().series("${source.id}:8101")?.artCheckedAt)
+    }
+
+    @Test fun anEditAtTheSameAddressKeepsWhatWasFound() = runTest {
+        val source = catalog()
+        data.vod.findPoster("${source.id}:7101")
+
+        edit(source, xtream)
+        assertEquals("https://media.home.lan/posters/movie-1.jpg", shown()["Movie 1"])
+        assertEquals(clock.now(), data.sources.get(source.id)?.vodRefreshedAt)
+    }
+
+    @Test fun anEditThatDoesntLoadKeepsWhatWasFound() = runTest {
+        val source = catalog()
+        data.vod.findPoster("${source.id}:7101")
+
+        anotherServer().use { other ->
+            other.streams = emptyList()
+            try {
+                edit(source, other)
+                fail("A server without channels was kept")
+            } catch (expected: NoLiveChannels) {
+                assertEquals(xtream.baseUrl, data.sources.get(source.id)?.server)
+            }
+        }
+        assertEquals("https://media.home.lan/posters/movie-1.jpg", shown()["Movie 1"])
+        assertEquals(clock.now(), data.sources.get(source.id)?.vodRefreshedAt)
     }
 }
