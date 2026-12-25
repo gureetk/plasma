@@ -4,6 +4,7 @@ package ca.gureet.plasma.player
 import android.graphics.PixelFormat
 import android.view.SurfaceView
 import android.widget.FrameLayout
+import androidx.activity.compose.LocalActivity
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
@@ -188,13 +189,19 @@ private fun LiveSurface(live: LiveVideo, state: VideoLayerState) {
     val frame = state.frame
     val channelId = frame?.channelId
     val muted = frame?.muted ?: true
+    // A screen that's closing has no say in what plays: opened as an app and as the TV's Home,
+    // Plasma is two screens for a moment, and the channel carries on in the newer one (5.13).
+    val screen = LocalActivity.current
+    fun show(id: String?, silent: Boolean) {
+        if (screen?.isFinishing != true) live.show(id, silent)
+    }
     LaunchedEffect(live, channelId, muted) {
         // Between two screens there can be a moment with no slot; only a longer gap stops playback.
         if (channelId == null) delay(STOP_AFTER_MS)
-        live.show(channelId, muted)
+        show(channelId, muted)
     }
     // Live video leaving for good, as when the last source is deleted, stops what's playing.
-    DisposableEffect(live) { onDispose { live.show(null, muted = true) } }
+    DisposableEffect(live) { onDispose { show(null, silent = true) } }
     val slot = state.bounds?.takeIf { channelId != null }
     val aspect by live.aspectRatio.collectAsState()
     val density = LocalDensity.current
