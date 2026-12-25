@@ -31,7 +31,7 @@ class OlderAndroidTest {
         val modules = root.walkTopDown()
             .onEnter { it.name !in setOf("build", "src", "build-logic") && !it.name.startsWith(".") }
             .filter { it.name == "build.gradle.kts" && it.readText().contains("id(\"plasma.jvm.library\")") }
-            .map { it.parentFile }
+            .mapNotNull { it.parentFile }
             .toList()
         assertTrue("No plain Kotlin modules found", modules.isNotEmpty())
         val missing = sortedSetOf<String>()
