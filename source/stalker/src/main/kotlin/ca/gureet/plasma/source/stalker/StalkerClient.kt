@@ -665,7 +665,8 @@ class StalkerClient(
         private const val HOURS_PER_DAY = 24
         private const val MAX_ARCHIVE_DAYS = 31
 
-        private fun encode(text: String): String = URLEncoder.encode(text, Charsets.UTF_8)
+        // By the charset's name: Android takes a charset here only since 13.
+        private fun encode(text: String): String = URLEncoder.encode(text, Charsets.UTF_8.name())
 
         private fun randomToken(): String = Random.nextBytes(TOKEN_BYTES).joinToString("") { "%02X".format(it) }
 

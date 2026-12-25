@@ -311,19 +311,20 @@ class RemoteServer(
                     // The apps' listener serves the logos and posters, and no page.
                     secure && !request.path.startsWith(LOGO_PATH) && !request.path.startsWith(RemoteTitles.POSTER_PATH) -> Http.respond(out, 404, null)
                     // Settings shows the address without the page's path ("Or open 192.168.1.42:8484
-                    // and enter"), so the address alone leads to the page, a code with it.
-                    request.path == "/" -> Http.redirect(out, request.query["code"]?.let { "$PAGE_PATH?code=${URLEncoder.encode(it, Charsets.UTF_8)}" } ?: PAGE_PATH)
+                    // and enter"), so the address alone leads to the page, a code with it. By the
+                    // charset's name, here and for a picture: Android takes a charset only since 13.
+                    request.path == "/" -> Http.redirect(out, request.query["code"]?.let { "$PAGE_PATH?code=${URLEncoder.encode(it, Charsets.UTF_8.name())}" } ?: PAGE_PATH)
                     request.path == PAGE_PATH || request.path == "$PAGE_PATH/" ->
                         Http.respondWith(out, 200, HTML, page.html().toByteArray(Charsets.UTF_8), pagePolicy())
                     request.path.startsWith(LOGO_PATH) -> {
                         // The id as the page sent it, percent-encoded; a "+" in it is a "+".
-                        val channelId = URLDecoder.decode(request.path.removePrefix(LOGO_PATH).replace("+", "%2B"), Charsets.UTF_8)
+                        val channelId = URLDecoder.decode(request.path.removePrefix(LOGO_PATH).replace("+", "%2B"), Charsets.UTF_8.name())
                         val logo = handler.logo(channelId)
                         if (logo == null) Http.respond(out, 404, null) else Http.respondWith(out, 200, logo.second, logo.first, NOTHING_POLICY, cache = true)
                     }
                     request.path.startsWith(RemoteTitles.POSTER_PATH) -> {
                         val (kind, id) = request.path.removePrefix(RemoteTitles.POSTER_PATH).split('/', limit = 2).takeIf { it.size == 2 } ?: listOf("", "")
-                        val poster = if (kind.isEmpty()) null else handler.poster(kind, URLDecoder.decode(id.replace("+", "%2B"), Charsets.UTF_8))
+                        val poster = if (kind.isEmpty()) null else handler.poster(kind, URLDecoder.decode(id.replace("+", "%2B"), Charsets.UTF_8.name()))
                         if (poster == null) Http.respond(out, 404, null) else Http.respondWith(out, 200, poster.second, poster.first, NOTHING_POLICY, cache = true)
                     }
                     request.path.startsWith("$PAGE_PATH/") -> {

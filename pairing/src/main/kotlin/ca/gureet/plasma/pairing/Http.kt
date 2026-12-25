@@ -66,8 +66,7 @@ object Http {
         val length = headers["content-length"]?.toIntOrNull() ?: 0
         val multipart = headers["content-type"]?.trim()?.lowercase()?.startsWith("multipart/form-data") == true
         if (length < 0 || length > (if (multipart) maxMultipart else maxBody)) throw TooLarge()
-        val body = input.readNBytes(length)
-        if (body.size < length) return null
+        val body = readBody(input, length) ?: return null
         val target = parts[1]
         return HttpRequest(
             method = parts[0],
@@ -153,6 +152,21 @@ object Http {
         out.flush()
     }
 
+    /**
+     * A body of [length] bytes, or null when the connection closes before they've all come. By
+     * hand, as Android has InputStream.readNBytes only since 13.
+     */
+    private fun readBody(input: InputStream, length: Int): ByteArray? {
+        val body = ByteArray(length)
+        var filled = 0
+        while (filled < length) {
+            val count = input.read(body, filled, length - filled)
+            if (count < 0) return null
+            filled += count
+        }
+        return body
+    }
+
     private fun readLine(input: InputStream, budget: IntArray): String? {
         val line = StringBuilder()
         while (true) {
@@ -166,7 +180,8 @@ object Http {
     }
 
     private fun decode(text: String): String? = try {
-        URLDecoder.decode(text, Charsets.UTF_8)
+        // By the charset's name: Android takes a charset here only since 13.
+        URLDecoder.decode(text, Charsets.UTF_8.name())
     } catch (malformed: IllegalArgumentException) {
         null
     }
