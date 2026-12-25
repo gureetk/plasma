@@ -24,7 +24,7 @@ What's been decided since the brief (`docs/DESIGN.md`), and choices made while b
 | Topic | Choice | Why |
 |---|---|---|
 | Compose for TV | Compose foundation only, without `androidx.tv:tv-material` | Every component on the boards is custom (focus is lift, shadow and a white fill, never a ring), so Plasma's own `PlasmaSurface` and components in `core/design` draw them; tv-material's components would all be restyled anyway. The standard foundation lazy layouts are what the brief asks for (6.1). |
-| SDK levels | compile 37, target 36, minimum 26 | Current AndroidX libraries need compile SDK 37. Target 36 until the Android 17 local network permission is handled (brief 6.1). |
+| SDK levels | compile 37.1, target 36, minimum 26 | Current AndroidX libraries need compile SDK 37.1 (Compose from 1.13). Target 36 until the Android 17 local network permission is handled (brief 6.1). |
 | Modules | As in the brief (6.2), added as they're needed. M0 has `core/model`, `core/design`, `core/fixtures` (the appendix A sample world), `core/testing`, `player/core` (the video layer) and one module per feature. Shared Gradle setup is in `build-logic/`. | |
 | Home rows | Horizontal rows keep the focused tile at the left edge (x 96) until they reach their end (brief 4.2), rather than at 30 % (6.6). | The boards' rows start at the left margin and peek past the right edge. |
 | Home scrolling | Home rests in three positions: the top (board 01), a little lower when Favorite Channels has focus (so the whole row shows), and the rows (board 02). | |

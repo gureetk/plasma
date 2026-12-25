@@ -9,7 +9,7 @@ class AndroidLibraryConventionPlugin : Plugin<Project> {
     override fun apply(target: Project) = with(target) {
         pluginManager.apply("com.android.library")
         extensions.configure<LibraryExtension> {
-            compileSdk = Sdk.COMPILE
+            compileSdk { version = release(Sdk.COMPILE) { minorApiLevel = Sdk.COMPILE_MINOR } }
             defaultConfig { minSdk = Sdk.MIN }
             compileOptions {
                 sourceCompatibility = JavaVersion.VERSION_17
