@@ -291,10 +291,13 @@ def small_window(prefix):
     say("    in front:", front())
     share = moving(prefix + "-small-window")
     say(f"    with {app!r} opened: {share:.2%} of the screen changed")
-    say("   ", re.sub(r"\s+", " ", sh("dumpsys activity activities | grep -iE 'pinned|pip' | head -5"))[:400])
-    press("home", after=4)
+    windows = re.sub(r"\s+", " ", sh("dumpsys activity activities | grep -iE 'pinned|pip' | head -5"))[:400]
+    say("   ", windows)
+    if "picture_in_picture" in sh("pm list features"):
+        check("The channel goes on in the small window", "PipPlayerActivity" in windows and share > 0.0005, f"{share:.2%} of the screen changed")
+    press("home", after=5)
     share = moving(prefix + "-back-from-small-window")
-    say(f"    back on Home: {share:.1%} of the screen changed")
+    check("Back on Home, the channel plays on there", share > 0.005, f"{share:.1%} of the screen changed")
 
 
 def override(prefix):
@@ -360,9 +363,9 @@ else:
         start(10)
         look("updated")
     step(watch, "new")
-    step(small_window, "new")
     step(titles, "new")
     step(home_button, "new")
+    step(small_window, "new")
 
 say("Plasma is running:", alive())
 say("===== crashes")
@@ -370,6 +373,8 @@ crashes = adb("logcat", "-d", "-b", "crash", "-v", "time")
 print("\n".join(line[:240] for line in crashes.splitlines()[:120]))
 check("No crash of Plasma's", "plasma" not in crashes.lower(), "")
 log = adb("logcat", "-d", "-v", "time")
+stood = re.findall(rf"(\S+ \S+) E/ActivityManager\(\s*\d+\): ANR in {re.escape(PKG)}", log)
+check("Plasma never stood still", not stood, "; ".join(stood))
 said = [re.sub(r"^\S+ \S+ ", "", l)[:200] for l in log.splitlines() if re.search(r"plasma|/mpv|ffmpeg|ANR in|libmpv", l, re.I) and not re.search(r"chatty|InputDispatcher|I/ActivityTaskManager|uiautomator|AccessibilityNodeInfoDumper|MediaProvider|PhoneSwitcher|NetworkFactory|GmsAppManager", l)]
 counted = {}
 for line in said:
