@@ -39,7 +39,7 @@ object HomeButton {
     /** When Plasma's screen last came to the front, by the boot clock. */
     @Volatile private var shownAt = 0L
 
-    /** When the override last opened Plasma, by the boot clock; 0 for never. */
+    /** When Home last opened Plasma, by the override or by the TV itself, by the boot clock; 0 for never. */
     @Volatile private var openedAt = 0L
 
     /** Whether each press of Home was on Plasma. */
@@ -51,7 +51,9 @@ object HomeButton {
      */
     private val told = object : BroadcastReceiver() {
         override fun onReceive(context: Context, intent: Intent) {
-            if (intent.getStringExtra(CLOSE_REASON) == CLOSE_FOR_HOME) presses.pressed(SystemClock.elapsedRealtime())
+            if (intent.getStringExtra(CLOSE_REASON) != CLOSE_FOR_HOME) return
+            presses.pressed(SystemClock.elapsedRealtime())
+            service?.get()?.homePressed()
         }
     }
 
@@ -111,7 +113,11 @@ object HomeButton {
      * Whether Home was pressed on Plasma, rather than in another app, for it to be opened as Home
      * by [intent]. Asked once for each opening, which answers the press.
      */
-    fun pressedOnPlasma(intent: Intent, now: Long = SystemClock.elapsedRealtime()): Boolean = presses.answer(now, direct = isHomeIntent(intent))
+    fun pressedOnPlasma(intent: Intent, now: Long = SystemClock.elapsedRealtime()): Boolean {
+        val direct = isHomeIntent(intent)
+        if (direct) openedAt = now
+        return presses.answer(now, direct)
+    }
 
     /**
      * What opening Plasma as Home is for now: power-on while the TV is starting, until Plasma has
@@ -143,14 +149,28 @@ object HomeButton {
      * Whether the override may open Plasma [now]. Once opened, Plasma is waited for: the
      * launcher's other events as it comes up are let go, and if Plasma never comes up, the
      * launcher is left alone for a while rather than Plasma being opened over and over. Once
-     * Plasma has come up, the launcher coming back over it opens it again at once.
+     * Plasma has come up, the launcher coming back over it opens it again at once, and so does
+     * Home pressed again before that.
      */
     internal fun mayOpen(now: Long = SystemClock.elapsedRealtime()): Boolean {
-        val waiting = openedAt != 0L && openedAt > shownAt
-        if (waiting && now - openedAt < GIVE_UP_MS) return false
+        if (isComing() && now - openedAt < GIVE_UP_MS) return false
         openedAt = now
         return true
     }
+
+    /**
+     * Whether Home, pressed a moment ago with the override on, has left the launcher up after all
+     * [now], with Plasma behind it and not on its way either. The override then opens Plasma.
+     */
+    internal fun mustOpen(now: Long = SystemClock.elapsedRealtime()): Boolean {
+        if (isComing() && now - openedAt < COMING_MS) return false
+        if (!presses.leftBehind(openedAt)) return false
+        openedAt = now
+        return true
+    }
+
+    /** Plasma was opened and hasn't come up yet, nor has Home been pressed again since. */
+    private fun isComing(): Boolean = openedAt > shownAt && !presses.pressedSince(openedAt)
 
     /** Opens Plasma's screen from outside it, for [reason]. */
     internal fun open(context: Context, reason: HomeReason) {
@@ -187,6 +207,9 @@ object HomeButton {
 
     /** How long Plasma, opened and not up yet, is waited for. */
     private const val GIVE_UP_MS = 10_000L
+
+    /** How long Plasma takes to come up, once opened, on a TV that's slow at it. */
+    internal const val COMING_MS = 1_000L
 
     /** What Android's word to close system dialogs says it's for, and that it's for Home: names it keeps to itself. */
     private const val CLOSE_REASON = "reason"

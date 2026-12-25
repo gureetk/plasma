@@ -170,4 +170,36 @@ class HomePressesTest {
         assertFalse(answered(50_000))
         assertFalse(HomePresses().answer(50_000, direct = false))
     }
+
+    // ---- Whether the launcher is left up ----
+
+    @Test fun plasmaIsBehindTheLauncherUntilItComesBack() {
+        up()
+        assertFalse(presses.leftBehind(openedAt = 0))
+        presses.pressed(90_000)
+        presses.left(90_050)
+        assertTrue(presses.leftBehind(openedAt = 0))
+        presses.inFront(90_500)
+        assertFalse(presses.leftBehind(openedAt = 90_300))
+    }
+
+    @Test fun plasmaUpOnlyForThePressBeforeIsBehindItToo() {
+        // Opened for the first press as the second one comes, Plasma is up for a moment between.
+        away(since = 100_000)
+        presses.pressed(160_000)
+        presses.pressed(160_500)
+        presses.inFront(160_600)
+        presses.left(160_700)
+        assertTrue(presses.leftBehind(openedAt = 160_400))
+    }
+
+    @Test fun anAppOpenedRightAfterHomeIsNotTheLauncher() {
+        away(since = 100_000)
+        assertFalse(presses.leftBehind(openedAt = 0))
+        presses.pressed(160_000)
+        presses.inFront(160_500)
+        // OK at once, on the app that had focus.
+        presses.left(160_900)
+        assertFalse(presses.leftBehind(openedAt = 160_300))
+    }
 }

@@ -1,9 +1,11 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 package ca.gureet.plasma.launcher
 
+import android.app.Application
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
+import android.content.IntentFilter
 import android.os.Looper
 import android.provider.Settings
 import androidx.test.core.app.ApplicationProvider
@@ -16,6 +18,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
+import org.robolectric.Robolectric
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import org.robolectric.shadows.ShadowSystemClock
@@ -130,6 +133,106 @@ class HomeButtonTest {
         HomeButton.left()
         pass(1_500)
         assertFalse(HomeButton.pressedOnPlasma(fromOverride))
+    }
+
+    /** A launcher that Plasma has only just covered comes back over it without a word. */
+    @Test fun aLauncherLeftUpByASecondPressIsOpenedOver() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        HomeButton.listen(context)
+        HomeButton.inFront()
+        pass(60_000)
+        say(context, "homekey")
+        HomeButton.left()
+        pass(200)
+        assertTrue(HomeButton.mayOpen())
+        // Just opened, it's on its way; and once it's up, it isn't missing.
+        assertFalse(HomeButton.mustOpen())
+        pass(200)
+        HomeButton.inFront()
+        assertFalse(HomeButton.mustOpen())
+
+        pass(300)
+        say(context, "homekey")
+        HomeButton.left()
+        pass(300)
+        assertTrue(HomeButton.mustOpen())
+        // Android didn't bring it up: once more a second later, and no sooner.
+        pass(300)
+        assertFalse(HomeButton.mustOpen())
+        pass(700)
+        assertTrue(HomeButton.mustOpen())
+    }
+
+    @Test fun homePressedAgainBeforePlasmaIsUpOpensItAtOnce() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        HomeButton.listen(context)
+        pass(60_000)
+        say(context, "homekey")
+        pass(200)
+        assertTrue(HomeButton.mayOpen())
+        // The launcher's own next events don't, another press does.
+        pass(100)
+        assertFalse(HomeButton.mayOpen())
+        say(context, "homekey")
+        pass(100)
+        assertTrue(HomeButton.mayOpen())
+    }
+
+    @Test fun anAppOpenedRightAfterHomeStaysInFront() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val home = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME)
+        HomeButton.listen(context)
+        pass(60_000)
+        say(context, "homekey")
+        pass(200)
+        assertTrue(HomeButton.mayOpen())
+        pass(200)
+        HomeButton.inFront()
+        pass(500)
+        HomeButton.left()
+        pass(600)
+        assertFalse(HomeButton.mustOpen())
+
+        // The same with Plasma as the TV's Home app, and the override left on.
+        pass(60_000)
+        say(context, "homekey")
+        pass(50)
+        HomeButton.pressedOnPlasma(home)
+        HomeButton.inFront()
+        pass(500)
+        HomeButton.left()
+        pass(600)
+        assertFalse(HomeButton.mustOpen())
+    }
+
+    /** The override itself: pressed, with the launcher saying nothing, Plasma opens a moment later. */
+    @Test fun theOverrideLooksForPlasmaAfterEachPress() {
+        val context = ApplicationProvider.getApplicationContext<Application>()
+        val screen = ComponentName(context, "ca.gureet.plasma.MainActivity")
+        shadowOf(context.packageManager).apply {
+            addActivityIfNotPresent(screen)
+            addIntentFilterForActivity(screen, IntentFilter(Intent.ACTION_MAIN).apply { addCategory(Intent.CATEGORY_LEANBACK_LAUNCHER) })
+        }
+        val service = Robolectric.buildService(HomeButtonService::class.java).create().get()
+        HomeButton.listen(context)
+        HomeButton.connected(service)
+        HomeButton.inFront()
+        pass(HomeButton.POWER_ON_MS)
+
+        // In front it stays, and nothing opens it.
+        say(context, "homekey")
+        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofSeconds(3))
+        assertNull(shadowOf(context).nextStartedActivity)
+
+        say(context, "homekey")
+        HomeButton.left()
+        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(HomeButtonService.LOOKS_MS.first()))
+        val opened = shadowOf(context).nextStartedActivity
+        assertEquals(screen, opened.component)
+        assertEquals(HomeReason.Home, HomeButton.reasonOf(opened))
+        HomeButton.inFront()
+        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofSeconds(3))
+        assertNull(shadowOf(context).nextStartedActivity)
     }
 
     private fun pass(ms: Long) = ShadowSystemClock.advanceBy(Duration.ofMillis(ms))
