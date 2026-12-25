@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Drives Plasma on an emulator with a remote's keys, and says what it saw: the text on screen, where focus
 is, and pictures of the screen, all in the job's log.  app.py <flow> <package> <new.apk> [old.apk] [abi]"""
-import base64, glob, os, re, subprocess, sys, time, traceback
+import base64, glob, os, re, subprocess, sys, time, traceback, urllib.parse
 import xml.etree.ElementTree as ET
 
 flow, PKG, NEW = sys.argv[1:4]
@@ -11,11 +11,11 @@ MAIN, HOME = f"{PKG}/ca.gureet.plasma.MainActivity", f"{PKG}/ca.gureet.plasma.Ho
 OVERRIDE = f"{PKG}/ca.gureet.plasma.launcher.HomeButtonService"
 BEGAN = time.time()
 os.makedirs("shots", exist_ok=True)
-results = []
+results, stock = [], []
 
 
 def say(*what):
-    print(f"[{time.time() - BEGAN:6.1f}]", *what, flush=True)
+    print(f"[{time.time() - BEGAN:6.1f} {time.strftime('%H:%M:%S', time.gmtime())}]", *what, flush=True)
 
 
 def adb(*args, timeout=180):
@@ -122,29 +122,36 @@ def moving(name, seconds=2):
     return changed
 
 
+def ask(address, request):
+    """Sends an HTTP request to Plasma's page for phones from the TV itself, and gives back the answer."""
+    host, port = address.split(":")
+    packed = base64.b64encode(request.encode()).decode()
+    return sh(f"echo {packed} | base64 -d > /data/local/tmp/request; nc -w 10 {host} {port} < /data/local/tmp/request")
+
+
 def add_provider():
     """First-time setup up to a source, sent from "a phone": the TV's own page, asked from the TV."""
-    seen, *_ = look("setup-welcome")
+    look("setup-welcome")
     press("ok", after=2)
-    look("setup-service")
+    look("setup-service", picture=False)
     press("ok", after=4)
     seen, *_ = look("setup-add-source")
-    code = re.search(r"\b([A-Z0-9]{3}) ?([A-Z0-9]{3})\b(?=[^:]*$)", " ".join(w for w in seen.split(" · ") if re.fullmatch(r"[A-Z0-9]{3} ?[A-Z0-9]{3}", w)))
+    code = next((w for w in seen.split(" · ") if re.fullmatch(r"[A-Z0-9]{3} [A-Z0-9]{3}", w)), None)
     address = re.search(r"\d+\.\d+\.\d+\.\d+:\d+", seen)
     if not code or not address: raise RuntimeError("no code or address on the screen")
-    code, address = code[1] + code[2], address[0]
-    page = sh(f"curl -s -m 20 'http://{address}/pair?code={code}&type=xtream'")
+    code, address = code.replace(" ", ""), address[0]
+    page = ask(address, f"GET /pair?code={code}&type=xtream HTTP/1.1\r\nHost: {address}\r\nConnection: close\r\n\r\n")
     token = re.search(r'name="csrf" value="([^"]+)"', page)
     if not token: raise RuntimeError("no form: " + page[:300])
-    form = dict(code=code, csrf=token[1], type="xtream", name="Sample Provider", server="http://10.0.2.2:9100", username="viewer", password="s3cret")
-    sent = sh(f"curl -s -m 20 -o /dev/null -w '%{{http_code}}' " + " ".join(f"--data-urlencode '{k}={v}'" for k, v in form.items()) + f" http://{address}/pair")
-    check("The phone's form is taken", sent == "200", sent)
+    form = urllib.parse.urlencode(dict(code=code, csrf=token[1], type="xtream", name="Sample Provider", server="http://10.0.2.2:9100", username="viewer", password="s3cret"))
+    sent = ask(address, f"POST /pair HTTP/1.1\r\nHost: {address}\r\nContent-Type: application/x-www-form-urlencoded\r\nContent-Length: {len(form)}\r\nConnection: close\r\n\r\n{form}")
+    check("The phone's form is taken", " 200 " in sent[:20], sent[:60].replace("\r\n", " | "))
     time.sleep(2)
     look("setup-sent")
     press("ok", after=3)
     for _ in range(20):
         seen, focus, *_ = look("setup-loading", picture=False)
-        if "Done" in focus and "movies" in seen.lower(): break
+        if focus.startswith("Done") and "Loading" not in seen: break
         time.sleep(2)
     look("setup-loaded")
     press("ok", after=2)
@@ -152,37 +159,80 @@ def add_provider():
     sh(f"am force-stop {PKG}")
 
 
-def home_button(prefix):
+def skip_setup():
+    press("right*2", after=0.8)
+    look("welcome-skip", picture=False)
+    press("ok", after=5)
+
+
+def launchers():
+    homes = sh("cmd package query-activities --brief -a android.intent.action.MAIN -c android.intent.category.HOME")
+    return [line.strip() for line in homes.splitlines() if "/" in line and "plasma" not in line and "settings" not in line.lower()]
+
+
+def home_is():
+    return sh("cmd package resolve-activity --brief -a android.intent.action.MAIN -c android.intent.category.HOME | tail -1")
+
+
+def become_home():
+    """Plasma as the TV's Home: its launcher turned off on a TV, as Replace Google TV Home does, or chosen as the Home app."""
+    global stock
+    stock = launchers()
+    say("    the launchers:", stock)
+    if any("tv" in s.lower() for s in stock):
+        for s in stock: say("   ", sh(f"pm disable-user --user 0 {s.split('/')[0]}"))
+    else:
+        say("   ", sh(f"cmd package set-home-activity --user 0 {HOME}"))
+    time.sleep(3)
+    check("Plasma is the Home app", PKG in home_is(), home_is())
+
+
+def give_home_back():
+    for s in stock:
+        sh(f"pm enable {s.split('/')[0]}")
+    if stock: say("   ", sh(f"cmd package set-home-activity --user 0 {stock[0]}"))
+    time.sleep(3)
+    say("    the Home app:", home_is())
+
+
+def tasks():
+    """Plasma's screens as Android has them: their tasks, to tell one brought back from a new one."""
+    return " ".join(re.findall(r"ActivityRecord\{\S+ \S+ \S*plasma\S*/\S+ t\d+[^}]*\}", sh("dumpsys activity activities | grep ActivityRecord")))[:400]
+
+
+def home_button(prefix, resets=True):
     """Home pressed on Plasma's Home resets it; the first press, from elsewhere, brings it back as it was."""
-    start()
-    seen, top_focus, top_where, _ = look(prefix + "-home-first")
-    said = sh(f"cmd package set-home-activity --user 0 {HOME}")
-    say("    Plasma as the Home app:", said)
     press("home", after=2)
-    look(prefix + "-home-as-app")
-    press("down*2", "right*3")
+    press("home", after=3)
+    _, top_focus, top_where, _ = look(prefix + "-home")
+    press("down*2", "right*3", after=1.5)
     moved = look(prefix + "-home-moved")
-    check("The keys moved focus on Home", moved[2] != top_where, f"{top_focus!r} to {moved[1]!r}")
-    press("home", after=2)
-    reset = look(prefix + "-home-reset")
-    check("Home on Home goes back to how it opens", reset[1] == top_focus and reset[2] == top_where, f"{reset[1]!r} {reset[2]} for {top_focus!r} {top_where}")
-    press("down*2", "right*2")
-    moved = look(prefix + "-home-moved-again", picture=False)
+    check("The keys moved focus on Home", moved[1] != top_focus, f"{top_focus!r} to {moved[1]!r}")
+    if resets:
+        press("home", after=2)
+        reset = look(prefix + "-home-reset")
+        check("Home on Home goes back to how it opens", reset[1] == top_focus and reset[2] == top_where, f"{reset[1]!r} {reset[2]} for {top_focus!r} {top_where}")
+        press("down*2", "right*2", after=1.5)
+        moved = look(prefix + "-home-moved-again", picture=False)
+    say("    before:", tasks())
     say("   ", sh("am start -a android.settings.SETTINGS | tail -1"))
     time.sleep(4)
     say("    in front:", front())
     shot(prefix + "-settings-in-front")
+    say("    behind Settings:", tasks())
     press("home", after=2.5)
+    say("    after Home:", tasks())
     back = look(prefix + "-home-from-settings")
     check("Home from another app brings Home back as it was left", back[1] == moved[1] and back[2] == moved[2], f"{back[1]!r} for {moved[1]!r}")
-    press("home", after=2)
-    reset = look(prefix + "-home-reset-again")
-    check("The next press resets it", reset[1] == top_focus and reset[2] == top_where, f"{reset[1]!r} for {top_focus!r}")
-    return top_focus, top_where
+    if resets:
+        press("home", after=2)
+        reset = look(prefix + "-home-reset-again", picture=False)
+        check("The next press resets it", reset[1] == top_focus and reset[2] == top_where, f"{reset[1]!r} for {top_focus!r}")
 
 
 def tab(name):
     """To a tab of the top bar, from Home's start."""
+    press("home", after=2)
     press("home", after=2)
     press("up*3")
     for _ in range(8):
@@ -196,9 +246,11 @@ def titles(prefix):
     for name in ("Movies", "Series"):
         tab(name)
         look(f"{prefix}-{name}")
-        press("down*2", after=2.5)
+        press("down", after=0.3)
+        shot(f"{prefix}-{name}-just-moved")
+        time.sleep(2)
         look(f"{prefix}-{name}-grid")
-        press("right*2", "down", after=3)
+        press("down*3", "right*2", after=3)
         look(f"{prefix}-{name}-moved")
         press("ok", after=3)
         look(f"{prefix}-{name}-page")
@@ -210,39 +262,58 @@ def titles(prefix):
 def watch(prefix):
     """A channel on the whole screen: its picture moves, and quick channel changes go on playing."""
     press("home", after=2)
-    press("home", after=2)
-    look(prefix + "-before-live")
-    press("ok", after=4)
+    press("home", after=3)
+    share = moving(prefix + "-home-preview")
+    look(prefix + "-home-preview", picture=False)
+    say(f"    Home's preview: {share:.1%} of the screen changed")
+    press("ok", after=5)
     look(prefix + "-live-tv")
-    press("ok", after=4)
+    press("ok", after=6)
     look(prefix + "-live-tv-ok")
     press("ok", after=6)
     share = moving(prefix + "-full-screen")
     look(prefix + "-full-screen-tree", picture=False)
     check("The channel's picture moves", share > 0.02, f"{share:.1%} of the screen changed")
-    press("chup*3", gap=0.5, after=7)
+    press("chup*3", gap=0.5, after=8)
     share = moving(prefix + "-after-channel-up")
+    look(prefix + "-after-channel-up", picture=False)
     check("After three quick channel changes, it still moves", share > 0.02, f"{share:.1%}")
-    say("   ", sh(f"dumpsys media.audio_flinger | grep -E 'Standby|tracks' | head -6").replace("\n", " "))
+    say("   ", re.sub(r"\s+", " ", sh("dumpsys media.metrics | grep -iE 'codec|mime' | tail -4"))[:500])
+
+
+def small_window(prefix):
+    """A channel playing behind Home, and another app opened from it: it goes on in the small window."""
+    press("home", after=2)
+    press("home", after=4)
+    press("down*7", after=2)
+    _, app, *_ = look(prefix + "-apps-row")
+    press("ok", after=6)
+    say("    in front:", front())
+    share = moving(prefix + "-small-window")
+    say(f"    with {app!r} opened: {share:.2%} of the screen changed")
+    say("   ", re.sub(r"\s+", " ", sh("dumpsys activity activities | grep -iE 'pinned|pip' | head -5"))[:400])
+    press("home", after=4)
+    share = moving(prefix + "-back-from-small-window")
+    say(f"    back on Home: {share:.1%} of the screen changed")
 
 
 def override(prefix):
     """The Home Button Override, with the TV's own launcher as the Home app."""
-    homes = sh("cmd package query-activities --brief -a android.intent.action.MAIN -c android.intent.category.HOME")
-    stock = [line.strip() for line in homes.splitlines() if "/" in line and "plasma" not in line and "settings" not in line.lower()]
-    say("    the TV's launchers:", stock)
-    if not stock: return
-    say("   ", sh(f"cmd package set-home-activity --user 0 {stock[0]}"))
+    give_home_back()
     sh(f"settings put secure enabled_accessibility_services {OVERRIDE}; settings put secure accessibility_enabled 1")
     time.sleep(3)
     sh("am start -a android.settings.SETTINGS")
     time.sleep(4)
     press("home", after=4)
-    say("    in front:", front())
     shot(prefix + "-override-home")
     check("With the override, Home from another app opens Plasma", PKG in front(), front())
+    press("home", after=4)
     press("down*2", "right*3", after=1.5)
     shot(prefix + "-override-moved")
+    sh("am start -a android.settings.SETTINGS")
+    time.sleep(4)
+    press("home", after=4)
+    shot(prefix + "-override-as-left")
     press("home", after=4)
     check("Home on Plasma's Home stays on Plasma", PKG in front(), front())
     shot(prefix + "-override-reset")
@@ -251,7 +322,6 @@ def override(prefix):
         check(f"Home twice, {gap} s apart, ends on Plasma", PKG in front(), front())
     shot(prefix + "-override-twice")
     sh("settings delete secure enabled_accessibility_services; settings put secure accessibility_enabled 0")
-    sh(f"cmd package set-home-activity --user 0 {HOME}")
 
 
 def step(what, *args):
@@ -268,29 +338,31 @@ say(sh("getprop ro.build.fingerprint"), "takes", sh("getprop ro.product.cpu.abil
 adb("logcat", "-G", "16M")
 adb("logcat", "-c")
 sh("settings put secure immersive_mode_confirmations confirmed; settings put system screen_off_timeout 1800000; svc power stayon true")
+step(install, OLD or NEW)
+start(12)
 if flow == "sample":
-    step(install, NEW)
-    start(12)
-    look("welcome")
-    press("right*2", after=0.8)
-    look("welcome-skip", picture=False)
-    press("ok", after=5)
-    step(home_button, "sample")
-    step(titles, "sample")
-    step(override, "sample")
-else:
-    step(install, OLD or NEW)
-    start(12)
-    step(add_provider)
+    step(skip_setup)
+    step(become_home)
     if OLD:
+        step(home_button, "old", False)
+        step(install, NEW, True)
         start()
-        look("old-home")
+    step(home_button, "new")
+    step(titles, "new")
+    step(override, "new")
+else:
+    step(add_provider)
+    step(become_home)
+    start()
+    if OLD:
         step(watch, "old")
         step(install, NEW, True)
-    step(home_button, "own")
-    step(watch, "own")
-    step(titles, "own")
-    step(override, "own")
+        start(10)
+        look("updated")
+    step(watch, "new")
+    step(small_window, "new")
+    step(titles, "new")
+    step(home_button, "new")
 
 say("Plasma is running:", alive())
 say("===== crashes")
@@ -298,13 +370,16 @@ crashes = adb("logcat", "-d", "-b", "crash", "-v", "time")
 print("\n".join(line[:240] for line in crashes.splitlines()[:120]))
 check("No crash of Plasma's", "plasma" not in crashes.lower(), "")
 log = adb("logcat", "-d", "-v", "time")
-said = [re.sub(r"^\S+ \S+ ", "", l)[:200] for l in log.splitlines() if re.search(r"plasma|/mpv|ffmpeg|ANR in|libmpv", l, re.I) and not re.search(r"chatty|InputDispatcher|I/ActivityTaskManager|uiautomator", l)]
+said = [re.sub(r"^\S+ \S+ ", "", l)[:200] for l in log.splitlines() if re.search(r"plasma|/mpv|ffmpeg|ANR in|libmpv", l, re.I) and not re.search(r"chatty|InputDispatcher|I/ActivityTaskManager|uiautomator|AccessibilityNodeInfoDumper|MediaProvider|PhoneSwitcher|NetworkFactory|GmsAppManager", l)]
 counted = {}
 for line in said:
     line = re.sub(r"\(\s*\d+\)", "", line)
     counted[line] = counted.get(line, 0) + 1
 print("===== Android's log on Plasma,", len(said), "lines")
 for line, times in list(counted.items())[:160]: print(f"{times:4d} {line}")
+print("===== Plasma's screens, as Android made and closed them")
+events = adb("logcat", "-d", "-b", "events", "-v", "time")
+for line in [l for l in events.splitlines() if "plasma" in l and re.search(r"[aw]m_(create|new_intent|finish|destroy|restart|relaunch|proc|kill|crash|anr|focused)", l)][-90:]: print(line[:230])
 print("===== results")
 for what, ok in results: print("OK " if ok else "BAD", what)
 print("===== pictures")
