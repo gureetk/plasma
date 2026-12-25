@@ -12,6 +12,7 @@ android {
 dependencies {
     api(project(":core:design"))
     api(project(":stream"))
+    implementation(libs.androidx.activity.compose)
     implementation(libs.kotlinx.coroutines.core)
 
     testImplementation(libs.junit)
