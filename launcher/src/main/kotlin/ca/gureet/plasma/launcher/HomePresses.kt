@@ -35,6 +35,9 @@ internal class HomePresses {
     /** When one answered a press the TV hadn't told of yet: until it does, its next word is of that press. */
     private var untoldAt = NEVER
 
+    /** When the TV's launcher last had its Home up, with the override on. */
+    private var launcherAt = NEVER
+
     /** Plasma's screen is in front, taking the remote's keys. */
     fun inFront(now: Long) {
         inFront = true
@@ -45,6 +48,11 @@ internal class HomePresses {
     fun left(now: Long) {
         inFront = false
         leftAt = now
+    }
+
+    /** The TV's launcher has its Home up, for the override to open Plasma over. */
+    fun launcherUp(now: Long) {
+        launcherAt = now
     }
 
     /** The TV says Home was pressed. */
@@ -91,13 +99,12 @@ internal class HomePresses {
     fun pressedSince(time: Long): Boolean = pressedAt > time
 
     /**
-     * Whether the last press has left something else in front, with Plasma last opened at
-     * [openedAt]: Plasma hasn't been in front since, or it only came up for the press before and
-     * was gone again at once. Once an opening has answered the press, what comes over Plasma was
-     * opened from there.
+     * Whether the last press has brought the launcher's Home back over Plasma without a word: it
+     * was up only just before the press, and hasn't said since that it's up again. A while after
+     * Plasma has covered it, it does say so, and what comes up without a word then is something
+     * else, such as another of the launcher's screens.
      */
-    fun leftBehind(openedAt: Long): Boolean =
-        !inFront && (cameAt < pressedAt || (openedAt < pressedAt && leftAt - pressedAt < JUST_LEFT_MS))
+    fun launcherIsBack(): Boolean = !inFront && launcherAt < pressedAt && pressedAt - launcherAt < COVERED_MS
 
     /** Whether the press that waits to be answered was on Plasma; null where none does, or it's long past. */
     private fun waitingAt(now: Long): Boolean? = waiting?.takeIf { now - pressedAt < WAIT_MS }
@@ -126,5 +133,11 @@ internal class HomePresses {
 
         /** And how long Plasma has been up before that, for it not to be the last launcher's leavings. */
         const val SETTLED_MS = 1_000L
+
+        /**
+         * How long Android can still count a launcher as on show once Plasma opens over it: until
+         * Plasma is up and at rest, or for ten seconds after it came up.
+         */
+        const val COVERED_MS = 15_000L
     }
 }

@@ -23,7 +23,7 @@ class HomeButtonService : AccessibilityService() {
     private var listening = false
     private val main = Handler(Looper.getMainLooper())
 
-    /** Opens Plasma where Home was pressed and the launcher is still up. */
+    /** Opens Plasma where Home has brought the launcher's Home back over it, unheard. */
     private val look = Runnable { if (HomeButton.mustOpen()) HomeButton.open(this, HomeButton.reasonNow()) }
 
     /** An app installed, updated or removed may be a launcher, or stop being one. */
@@ -69,9 +69,8 @@ class HomeButtonService : AccessibilityService() {
 
     /**
      * Home was pressed. Android tells of a launcher's window as it comes on show, and one that
-     * Plasma has only just covered still is: with Home pressed twice in a row, the launcher can come
-     * back over Plasma without a word. So the override looks for Plasma a few times after each
-     * press, and opens it where it's missing.
+     * Plasma has only just covered still is: with Home pressed twice quickly, the launcher comes
+     * back over Plasma without a word. So the override looks for that a few times after each press.
      */
     internal fun homePressed() {
         main.removeCallbacks(look)

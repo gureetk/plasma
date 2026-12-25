@@ -145,7 +145,7 @@ class HomeButtonTest {
         HomeButton.left()
         pass(200)
         assertTrue(HomeButton.mayOpen())
-        // Just opened, it's on its way; and once it's up, it isn't missing.
+        // Just opened, it's on its way; and once it's up, there's nothing to open it over.
         assertFalse(HomeButton.mustOpen())
         pass(200)
         HomeButton.inFront()
@@ -156,11 +156,10 @@ class HomeButtonTest {
         HomeButton.left()
         pass(300)
         assertTrue(HomeButton.mustOpen())
-        // Android didn't bring it up: once more a second later, and no sooner.
+        // On its way again: opened once for the press, whatever the launcher still says.
         pass(300)
         assertFalse(HomeButton.mustOpen())
-        pass(700)
-        assertTrue(HomeButton.mustOpen())
+        assertFalse(HomeButton.mayOpen())
     }
 
     @Test fun homePressedAgainBeforePlasmaIsUpOpensItAtOnce() {
@@ -180,24 +179,12 @@ class HomeButtonTest {
 
     @Test fun anAppOpenedRightAfterHomeStaysInFront() {
         val context = ApplicationProvider.getApplicationContext<Context>()
-        val home = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME)
         HomeButton.listen(context)
         pass(60_000)
         say(context, "homekey")
         pass(200)
         assertTrue(HomeButton.mayOpen())
         pass(200)
-        HomeButton.inFront()
-        pass(500)
-        HomeButton.left()
-        pass(600)
-        assertFalse(HomeButton.mustOpen())
-
-        // The same with Plasma as the TV's Home app, and the override left on.
-        pass(60_000)
-        say(context, "homekey")
-        pass(50)
-        HomeButton.pressedOnPlasma(home)
         HomeButton.inFront()
         pass(500)
         HomeButton.left()
@@ -219,10 +206,14 @@ class HomeButtonTest {
         HomeButton.inFront()
         pass(HomeButton.POWER_ON_MS)
 
-        // In front it stays, and nothing opens it.
+        // The launcher says it's up after a first press, so there's nothing to look for.
         say(context, "homekey")
+        HomeButton.left()
         shadowOf(Looper.getMainLooper()).idleFor(Duration.ofSeconds(3))
         assertNull(shadowOf(context).nextStartedActivity)
+        assertTrue(HomeButton.mayOpen())
+        HomeButton.inFront()
+        pass(500)
 
         say(context, "homekey")
         HomeButton.left()
