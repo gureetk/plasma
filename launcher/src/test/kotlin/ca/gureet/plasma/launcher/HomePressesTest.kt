@@ -171,35 +171,55 @@ class HomePressesTest {
         assertFalse(HomePresses().answer(50_000, direct = false))
     }
 
-    // ---- Whether the launcher is left up ----
+    // ---- The launcher back without a word ----
 
-    @Test fun plasmaIsBehindTheLauncherUntilItComesBack() {
+    @Test fun aLauncherOnlyJustCoveredComesBackWithoutAWord() {
         up()
-        assertFalse(presses.leftBehind(openedAt = 0))
         presses.pressed(90_000)
         presses.left(90_050)
-        assertTrue(presses.leftBehind(openedAt = 0))
+        // The first press always says so.
+        assertFalse(presses.launcherIsBack())
+        presses.launcherUp(90_200)
+        assertFalse(presses.launcherIsBack())
         presses.inFront(90_500)
-        assertFalse(presses.leftBehind(openedAt = 90_300))
+
+        presses.pressed(91_000)
+        assertFalse(presses.launcherIsBack())
+        presses.left(91_050)
+        assertTrue(presses.launcherIsBack())
+        // Plasma was opened over it.
+        presses.launcherUp(91_300)
+        assertFalse(presses.launcherIsBack())
     }
 
-    @Test fun plasmaUpOnlyForThePressBeforeIsBehindItToo() {
-        // Opened for the first press as the second one comes, Plasma is up for a moment between.
+    @Test fun theLauncherIsBackBeforePlasmaWasUpToo() {
         away(since = 100_000)
         presses.pressed(160_000)
+        presses.launcherUp(160_200)
         presses.pressed(160_500)
+        assertTrue(presses.launcherIsBack())
+        // Opened for the first press, Plasma is up for a moment in between.
         presses.inFront(160_600)
+        assertFalse(presses.launcherIsBack())
         presses.left(160_700)
-        assertTrue(presses.leftBehind(openedAt = 160_400))
+        assertTrue(presses.launcherIsBack())
     }
 
     @Test fun anAppOpenedRightAfterHomeIsNotTheLauncher() {
         away(since = 100_000)
-        assertFalse(presses.leftBehind(openedAt = 0))
         presses.pressed(160_000)
+        presses.launcherUp(160_200)
         presses.inFront(160_500)
         // OK at once, on the app that had focus.
         presses.left(160_900)
-        assertFalse(presses.leftBehind(openedAt = 160_300))
+        assertFalse(presses.launcherIsBack())
+    }
+
+    @Test fun whatComesUpLongAfterTheLauncherIsNotIt() {
+        up()
+        presses.launcherUp(9_000)
+        presses.pressed(90_000)
+        presses.left(90_050)
+        assertFalse(presses.launcherIsBack())
     }
 }
