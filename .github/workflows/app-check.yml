@@ -1,8 +1,7 @@
 name: App check
 
 # Plasma Dev itself on Android emulators, driven with a remote's keys. This round: a playing channel
-# moved to the small window and back, decoded in software and in hardware, in this version and in
-# 1.0.0's code; and Home pressed on Android 11 without the override's fix, to compare.
+# moved to the small window and back on Android 12, 14 and 15, in 1.1.0's last build and in 1.0.0's code.
 # Runs only on the branch it's on, and isn't meant to be merged.
 
 on:
@@ -14,7 +13,7 @@ permissions:
   actions: read
 
 env:
-  BUILD_RUN: "51713679087"
+  BUILD_RUN: "51718252171"
   BEFORE: dev-668
 
 jobs:
@@ -26,10 +25,10 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { name: Android 14, api: 34, abi: arm64-v8a, decoding: Hardware, rounds: 2, apks: "new=new/app-arm64-v8a-dev.apk" }
-          - { name: Android 14, api: 34, abi: arm64-v8a, decoding: Software, rounds: 4, apks: "new=new/app-arm64-v8a-dev.apk old=old/app-arm64-v8a-dev.apk" }
-          - { name: Android 11, api: 30, abi: armeabi-v7a, decoding: Software, rounds: 4, apks: "new=new/app-armeabi-v7a-dev.apk old=old/app-armeabi-v7a-dev.apk" }
-          - { name: Android 11, api: 30, abi: armeabi-v7a, decoding: "Hardware, copy back", rounds: 4, apks: "new=new/app-armeabi-v7a-dev.apk old=old/app-armeabi-v7a-dev.apk" }
+          - { name: Android 15, api: 35, abi: arm64-v8a, decoding: Hardware, rounds: 6, apks: "new=new/app-arm64-v8a-dev.apk old=old/app-arm64-v8a-dev.apk" }
+          - { name: Android 14, api: 34, abi: arm64-v8a, decoding: Hardware, rounds: 6, apks: "new=new/app-arm64-v8a-dev.apk old=old/app-arm64-v8a-dev.apk" }
+          - { name: Android 12, api: 31, abi: arm64-v8a, decoding: Hardware, rounds: 6, apks: "new=new/app-arm64-v8a-dev.apk old=old/app-arm64-v8a-dev.apk" }
+          - { name: Android 14, api: 34, abi: arm64-v8a, decoding: Software, rounds: 4, apks: "new=new/app-arm64-v8a-dev.apk" }
     steps:
       - uses: actions/checkout@v7
       - name: The APKs
@@ -66,47 +65,4 @@ jobs:
           disk-size: 6144M
           emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim -camera-back none
           disable-animations: false
-          script: python3 emulator/small3.py ca.gureet.plasma.dev ${{ matrix.abi }} ${{ matrix.rounds }} "${{ matrix.decoding }}" ${{ matrix.apks }}
-
-  presses:
-    name: ${{ matrix.device.name }}, Home pressed, ${{ matrix.build.name }}
-    runs-on: ubuntu-latest
-    timeout-minutes: 60
-    strategy:
-      fail-fast: false
-      matrix:
-        build:
-          - { name: before, run: "51708377911" }
-        device:
-          - { name: Android 11, api: 30, target: google_apis, arch: x86_64 }
-    steps:
-      - uses: actions/checkout@v7
-      - name: The APK
-        env:
-          GH_TOKEN: ${{ github.token }}
-          BUILD_RUN: ${{ matrix.build.run }}
-        run: |
-          # The build may still be on its way.
-          for try in $(seq 80); do
-            gh run download "$BUILD_RUN" -R "$GITHUB_REPOSITORY" -n plasma-dev -D new && break
-            sleep 15
-          done
-          ls -la new
-      - name: Let the emulator use KVM
-        run: |
-          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
-          sudo udevadm control --reload-rules
-          sudo udevadm trigger --name-match=kvm
-      - name: Check
-        uses: reactivecircus/android-emulator-runner@v2
-        with:
-          api-level: ${{ matrix.device.api }}
-          target: ${{ matrix.device.target }}
-          arch: ${{ matrix.device.arch }}
-          profile: tv_1080p
-          cores: 4
-          ram-size: 3072M
-          disk-size: 6144M
-          emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim -camera-back none
-          disable-animations: false
-          script: python3 emulator/presses.py ca.gureet.plasma.dev armeabi-v7a ${{ matrix.build.name }}=new/app-armeabi-v7a-dev.apk
+          script: python3 emulator/small4.py ca.gureet.plasma.dev ${{ matrix.abi }} ${{ matrix.rounds }} "${{ matrix.decoding }}" ${{ matrix.apks }}
