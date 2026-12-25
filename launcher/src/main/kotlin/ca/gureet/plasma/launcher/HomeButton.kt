@@ -51,7 +51,9 @@ object HomeButton {
      */
     private val told = object : BroadcastReceiver() {
         override fun onReceive(context: Context, intent: Intent) {
-            if (intent.getStringExtra(CLOSE_REASON) == CLOSE_FOR_HOME) presses.pressed(SystemClock.elapsedRealtime())
+            if (intent.getStringExtra(CLOSE_REASON) != CLOSE_FOR_HOME) return
+            presses.pressed(SystemClock.elapsedRealtime())
+            service?.get()?.homePressed()
         }
     }
 
@@ -140,14 +142,27 @@ object HomeButton {
     fun isHomeIntent(intent: Intent): Boolean = intent.action == Intent.ACTION_MAIN && intent.hasCategory(Intent.CATEGORY_HOME)
 
     /**
-     * Whether the override may open Plasma [now]. Once opened, Plasma is waited for: the
-     * launcher's other events as it comes up are let go, and if Plasma never comes up, the
-     * launcher is left alone for a while rather than Plasma being opened over and over. Once
-     * Plasma has come up, the launcher coming back over it opens it again at once.
+     * The launcher's Home is up: whether the override may open Plasma over it [now]. Once opened,
+     * Plasma is waited for: the launcher's other events as it comes up are let go, and if Plasma
+     * never comes up, the launcher is left alone for a while rather than Plasma being opened over
+     * and over. Once Plasma has come up, the launcher coming back over it opens it again at once,
+     * and so does Home pressed again before that.
      */
     internal fun mayOpen(now: Long = SystemClock.elapsedRealtime()): Boolean {
-        val waiting = openedAt != 0L && openedAt > shownAt
+        presses.launcherUp(now)
+        val waiting = openedAt != 0L && openedAt > shownAt && !presses.pressedSince(openedAt)
         if (waiting && now - openedAt < GIVE_UP_MS) return false
+        openedAt = now
+        return true
+    }
+
+    /**
+     * Whether Home, pressed a moment ago, has brought the launcher's Home back over Plasma without
+     * the override hearing of it. It opens Plasma over it [now], then.
+     */
+    internal fun mustOpen(now: Long = SystemClock.elapsedRealtime()): Boolean {
+        if (!presses.launcherIsBack()) return false
+        presses.launcherUp(now)
         openedAt = now
         return true
     }
