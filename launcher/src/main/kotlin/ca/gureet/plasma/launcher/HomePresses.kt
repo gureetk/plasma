@@ -87,6 +87,18 @@ internal class HomePresses {
         return answer
     }
 
+    /** Whether the TV has told of a press since [time]. */
+    fun pressedSince(time: Long): Boolean = pressedAt > time
+
+    /**
+     * Whether the last press has left something else in front, with Plasma last opened at
+     * [openedAt]: Plasma hasn't been in front since, or it only came up for the press before and
+     * was gone again at once. Once an opening has answered the press, what comes over Plasma was
+     * opened from there.
+     */
+    fun leftBehind(openedAt: Long): Boolean =
+        !inFront && (cameAt < pressedAt || (openedAt < pressedAt && leftAt - pressedAt < JUST_LEFT_MS))
+
     /** Whether the press that waits to be answered was on Plasma; null where none does, or it's long past. */
     private fun waitingAt(now: Long): Boolean? = waiting?.takeIf { now - pressedAt < WAIT_MS }
 
