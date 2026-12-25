@@ -1,7 +1,7 @@
 name: App check
 
-# Plasma Dev itself on Android emulators, driven with a remote's keys: the 1.0.0 app updated to
-# this one, a stand-in provider, Home pressed on Home, Movies and Series, and channels playing.
+# Plasma Dev itself on Android emulators, driven with a remote's keys. This round: Home pressed
+# twice with Home Button Override on, over and over, and what Android's Java has since which version.
 # Runs only on the branch it's on, and isn't meant to be merged.
 
 on:
@@ -12,24 +12,27 @@ permissions:
   contents: read
   actions: read
 
-concurrency:
-  group: app-check
-  cancel-in-progress: true
-
 env:
   # The Build run whose APKs are checked, and Plasma Dev as of 1.0.0's code.
   BUILD_RUN: "51708377911"
   BEFORE: dev-668
 
 jobs:
-  device:
-    name: ${{ matrix.device.name }}, ${{ matrix.flow }}
+  api:
+    name: Android's Java by version
     runs-on: ubuntu-latest
-    timeout-minutes: 35
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v7
+      - run: python3 emulator/apilevels.py
+
+  presses:
+    name: ${{ matrix.device.name }}, Home twice
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
     strategy:
       fail-fast: false
       matrix:
-        flow: [sample, own]
         device:
           - { name: Android TV 14, api: 34, target: android-tv, arch: x86 }
           - { name: Android 11, api: 30, target: google_apis, arch: x86_64 }
@@ -46,15 +49,6 @@ jobs:
           done
           gh release download "$BEFORE" -R "$GITHUB_REPOSITORY" -p app-armeabi-v7a-dev.apk -D old
           ls -la new old
-      - name: Test pictures and the provider
-        run: |
-          sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg python3-pil fonts-dejavu-core > /dev/null
-          mkdir -p "$RUNNER_TEMP/cap"
-          ffmpeg -y -loglevel error -nostdin -f lavfi -i testsrc2=size=640x360:rate=25:duration=120 -f lavfi -i "sine=frequency=440:sample_rate=48000:duration=120" \
-            -c:v libx264 -preset ultrafast -pix_fmt yuv420p -g 50 -b:v 900k -c:a aac -b:a 128k -ac 2 -f mpegts "$RUNNER_TEMP/cap/live.ts"
-          ffmpeg -y -loglevel error -nostdin -i "$RUNNER_TEMP/cap/live.ts" -c copy -bsf:a aac_adtstoasc -movflags +faststart "$RUNNER_TEMP/cap/movie.mp4"
-          nohup python3 emulator/provider.py "$RUNNER_TEMP/cap" > provider.log 2>&1 &
-          sleep 1; curl -s "http://127.0.0.1:9100/player_api.php?username=viewer&password=s3cret" | head -c 200
       - name: Let the emulator use KVM
         run: |
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
@@ -72,7 +66,4 @@ jobs:
           disk-size: 6144M
           emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim -camera-back none
           disable-animations: false
-          script: python3 emulator/app.py ${{ matrix.flow }} ca.gureet.plasma.dev new/app-armeabi-v7a-dev.apk old/app-armeabi-v7a-dev.apk armeabi-v7a
-      - name: What the provider was asked for
-        if: always()
-        run: cat provider.log | cut -c1-160 | uniq -c | tail -150
+          script: python3 emulator/presses.py ca.gureet.plasma.dev armeabi-v7a new=new/app-armeabi-v7a-dev.apk old=old/app-armeabi-v7a-dev.apk
