@@ -1797,7 +1797,7 @@ For the TV itself, with Home Button Override on or Google TV Home replaced, whic
 - [ ] Go right in a row, open another app from the TV's own menus or the Apps row, and press Home → Home as it was left. Press Home again → back to the start.
 - [ ] Press Home on the Guide or a movie's page → Home, at its top. Press Home again → its rows are back at their start too.
 - [ ] Press Home twice quickly in another app → Home, at the start.
-- [ ] Press Home on Home five times, a second or two apart → Plasma's Home stays, and Google TV Home is never left on screen.
+- [ ] Press Home on Home five times, a second or two apart, and then as fast as you can → Plasma's Home stays, and Google TV Home is never left on screen.
 - [ ] Hold OK on a favorite, and with its options open press Home → they close, and Home goes back to the start. The same while moving a favorite: it's back in its old place.
 - [ ] After that, go right in a row, press Back and go down to it again → focus comes back to the tile it was on, as before.
 - [ ] Let Plasma's screensaver come up over Home's rows and press Home → Home as it was. Press Home again → back to the start.
