@@ -228,6 +228,10 @@ for at, (name, apk) in enumerate(APKS):
     if at == 0:
         say(adb("install", "--abi", ABI, apk, timeout=300)[-80:])
         sh(f"am start -W -n {MAIN}"); time.sleep(12)
+        for _ in range(20):
+            if look("first screen")[1].startswith("Set Up"): break
+            time.sleep(3)
+        time.sleep(3)
         add_provider()
     else:
         sh(f"am force-stop {PKG}")

@@ -94,6 +94,13 @@ say(sh("getprop ro.build.fingerprint"), "| double tap of Home:", sh("cmd overlay
 sh("settings put secure immersive_mode_confirmations confirmed; settings put system screen_off_timeout 1800000; svc power stayon true")
 adb("logcat", "-G", "16M")
 summary = []
+# The emulator's own setup is its Home until it's done, and Android then asks which app Home should be.
+for _ in range(40):
+    home = sh("cmd package resolve-activity --brief -a android.intent.action.MAIN -c android.intent.category.HOME | tail -1")
+    if "setup" not in home and "Resolver" not in home: break
+    time.sleep(5)
+say("Home before Plasma:", home)
+STOCK = home
 for name, apk in APKS:
     shown = 0
     say("=====", name, apk)
@@ -102,6 +109,7 @@ for name, apk in APKS:
     sh(f"am start -W -n {MAIN}"); time.sleep(12)
     for key in (22, 22, 23): sh(f"input keyevent {key}"); time.sleep(0.8)
     time.sleep(5)
+    sh(f"cmd package set-home-activity --user 0 {STOCK}")
     sh(f"settings put secure enabled_accessibility_services {OVERRIDE}; settings put secure accessibility_enabled 1")
     time.sleep(3)
     say(sh("cmd package resolve-activity --brief -a android.intent.action.MAIN -c android.intent.category.HOME | tail -1"), "|", re.sub(r"\s+", " ", sh("dumpsys accessibility | grep -iE 'Bound services|Enabled services' | head -4"))[:300])
