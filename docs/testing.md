@@ -1818,6 +1818,23 @@ In Movies, then in Series:
 - [ ] Left into the categories, then down them: the preview shows each category's first title. A locked category has none until it's opened with the PIN.
 - [ ] Open a title and press Back: focus is on its poster, and the preview has it too.
 
+## mpv 0.42 (24 December)
+
+With mpv as the Player Engine (Settings › Playback), and Settings › Playback › Advanced › Show Stream Stats on for the first one:
+
+- [ ] A channel plays, and the panel says mpv v0.42.0-dirty (its word for a build with patches) with hardware decoding. Turn the panel off again.
+- [ ] Go through ten channels one at a time, then hold CH+ through a dozen, a few times. Each one you stop on has its picture and sound as quickly as before, and stays in mpv: no notice that VLC plays it.
+- [ ] Watch a channel for an hour, with Show Freeze Watch on: it freezes no more than before, and its sound stays in sync with the picture.
+- [ ] Settings › Playback › Video Decoding on each choice, with a channel in HD and one in 4K: both play, as before.
+- [ ] A program from Local Catch-up: go to its last minute and let it end → it goes back to live TV, where it used to start over.
+- [ ] A recording that's still being written: watch it to its end, after the recording has stopped → it ends, and doesn't start over.
+- [ ] With Use Stream Hub off for the source, a channel plays for ten minutes, and carries on by itself when its server drops it. An HLS channel plays too.
+- [ ] A movie: resume it, seek, switch its sound track, turn subtitles on, and let it play to its end.
+- [ ] With Keep Watching in a Small Window on, open an app from Home while a channel plays → the small window has its picture as well as its sound. Open Plasma from it → the picture carries on there.
+- [ ] Volume Level, Night Mode, Audio Delay and Stereo Downmix work on a channel, and Home's picture is silent.
+- [ ] Settings › About › Open-Source Licenses › mpv and FFmpeg: its source is the v0.42.0-plasma.1 tag.
+- [ ] The stream torture set (above) in mpv, its two 2160p cases first: those weren't played on the computer.
+
 ## Reporting a problem
 
 Open an issue with the bug form. Say what you pressed, what you expected and what happened, and add a photo of the screen if it helps.

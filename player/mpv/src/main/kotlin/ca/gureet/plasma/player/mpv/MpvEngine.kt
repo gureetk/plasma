@@ -27,6 +27,8 @@ import ca.gureet.plasma.player.VideoInfo
 import ca.gureet.plasma.player.VolumeLevels
 import ca.gureet.plasma.stream.fromHub
 import dev.jdtech.mpv.MPVLib
+import dev.jdtech.mpv.MPVLib.MpvEndFileReason
+import dev.jdtech.mpv.MPVLib.MpvError
 import dev.jdtech.mpv.MPVLib.MpvEvent
 import dev.jdtech.mpv.MPVLib.MpvFormat
 import java.util.concurrent.Executors
@@ -151,6 +153,9 @@ class MpvEngine private constructor(
         override fun eventProperty(property: String, value: String) = post { onString(property, value) }
 
         override fun event(eventId: Int) = post { onEvent(eventId) }
+
+        // The library hands over a file's end apart from mpv's other events, with why it ended.
+        override fun eventEndFile(reason: Int, error: Int) = post { onEnd(reason, error) }
     }
 
     /**
@@ -196,26 +201,32 @@ class MpvEngine private constructor(
                 val height = mpv.getPropertyInt("video-params/dh") ?: 0
                 if (width > 0 && height > 0) showing((_video.value ?: VideoInfo(0, 0)).copy(width = width, height = height))
             }
-            MpvEvent.MPV_EVENT_END_FILE -> when {
-                phase != Phase.Starting && phase != Phase.Loaded -> Unit
-                // The stream opened before this one ended; this one is on its way.
-                playingRequested() -> {
-                    phase = Phase.Requested
-                    _hasPicture.value = false
-                    _video.value = null
-                    _state.value = EngineState.Opening
-                }
-                // It ended before it loaded: mpv couldn't open it.
-                phase == Phase.Starting -> {
-                    phase = Phase.Idle
-                    _hasPicture.value = false
-                    _state.value = EngineState.Failed("mpv couldn't play the stream")
-                }
-                else -> {
-                    phase = Phase.Idle
-                    _hasPicture.value = false
-                    _state.value = EngineState.Ended
-                }
+        }
+    }
+
+    /** What mpv was opening or playing is over: mpv's [reason], and its number for the [error], if there was one. */
+    private fun onEnd(reason: Int, error: Int) {
+        when {
+            phase != Phase.Starting && phase != Phase.Loaded -> Unit
+            // The stream opened before this one ended; this one is on its way. mpv stops one only
+            // for the next, so that's never this one failing, though mpv may still be between the
+            // two: a quick channel change could look like a failure, and go to the next engine.
+            reason == MpvEndFileReason.MPV_END_FILE_REASON_STOP || playingRequested() -> {
+                phase = Phase.Requested
+                _hasPicture.value = false
+                _video.value = null
+                _state.value = EngineState.Opening
+            }
+            // It ended before it loaded: mpv couldn't open it.
+            phase == Phase.Starting -> {
+                phase = Phase.Idle
+                _hasPicture.value = false
+                _state.value = EngineState.Failed(failure(error))
+            }
+            else -> {
+                phase = Phase.Idle
+                _hasPicture.value = false
+                _state.value = EngineState.Ended
             }
         }
     }
@@ -387,10 +398,14 @@ class MpvEngine private constructor(
         setWindowSize(frame.width(), frame.height())
     }
 
+    /**
+     * mpv lets go of the surface but keeps its window, on no output: it builds the picture again
+     * only in a window it has. Hardware decoding stops without a surface, and with it mpv closed
+     * the window too, so a stream moving to the small window went on there as sound alone.
+     */
     private fun detachSurface() {
         if (!surfaceAttached) return
         mpv.setPropertyString("vo", "null")
-        mpv.setOptionString("force-window", "no")
         mpv.detachSurface()
         surfaceAttached = false
     }
@@ -416,7 +431,7 @@ class MpvEngine private constructor(
         }
         mpv.setPropertyString("hwdec", hwdec)
         // Embedded decoding can't fall back to software; it reports instead, and the player moves on.
-        mpv.setPropertyString("vd-lavc-software-fallback", if (output == VO_EMBED) "no" else "yes")
+        mpv.setPropertyString("hwdec-software-fallback", if (output == VO_EMBED) "no" else "yes")
         if (output != videoOutput) {
             videoOutput = output
             if (surfaceAttached) mpv.setPropertyString("vo", output)
@@ -446,6 +461,7 @@ class MpvEngine private constructor(
         // Only streams that skip the hub need these; the hub sends the source's own (5.4.11).
         mpv.setPropertyString("user-agent", request.userAgent ?: defaultUserAgent)
         mpv.setPropertyString("referrer", request.referrer.orEmpty())
+        mpv.setPropertyString("stream-lavf-o", reconnecting(request.live))
         mpv.setPropertyInt("volume", volume)
         mpv.setPropertyDouble("volume-gain", levelDb.toDouble())
         // Subtitles are off until the player picks them, and the sound is the stream's own (5.4.7).
@@ -574,7 +590,7 @@ class MpvEngine private constructor(
         if (videoOutput == VO_EMBED) {
             videoOutput = VO_GPU
             mpv.setPropertyString("hwdec", "mediacodec-copy")
-            mpv.setPropertyString("vd-lavc-software-fallback", "yes")
+            mpv.setPropertyString("hwdec-software-fallback", "yes")
             if (surfaceAttached) mpv.setPropertyString("vo", VO_GPU)
         }
         mpv.setPropertyString("sid", id)
@@ -610,18 +626,33 @@ class MpvEngine private constructor(
         private val TRACK_PROPERTIES = setOf("track-list", "aid", "sid")
 
         /**
-         * How mpv reconnects (5.4.8). A live stream that goes straight to mpv reconnects when its
-         * server drops it; the hub reconnects its own. HLS and DASH open a connection for each
-         * playlist and segment, and mpv hands them the stream's options too. A segment sent without
-         * its size then ends in what FFmpeg takes for a drop, and mpv asked for it again and again,
-         * so a channel stopped a few seconds in (the owner's report, 3 November). The demuxer's
-         * options come after the stream's and win, so HLS and DASH go without, as they do in
-         * FFmpeg's other players; their playlists are fetched again anyway.
+         * mpv's network options, the same for every stream.
+         *
+         * HLS and DASH open a connection for each playlist and segment, and mpv hands them the
+         * stream's options too ([reconnecting]). A segment sent without its size then ends in what
+         * FFmpeg takes for a drop, and mpv asked for it again and again, so a channel stopped a few
+         * seconds in (#142). The demuxer's options come after the stream's and win, so HLS and DASH
+         * go without, as they do in FFmpeg's other players; their playlists are fetched again anyway.
+         *
+         * mpv 0.42 checks https servers' certificates unless it's told not to, against a file of
+         * authorities that it doesn't have on Android, so no https stream would open. It never
+         * checked them before.
          */
         internal val NETWORK_OPTIONS = listOf(
-            "stream-lavf-o" to "reconnect=1,reconnect_streamed=1",
-            "demuxer-lavf-o" to "reconnect=0,reconnect_streamed=0",
+            "demuxer-lavf-o" to "reconnect=0,reconnect_streamed=0,reconnect_live=0",
+            "tls-verify" to "no",
         )
+
+        /**
+         * How a stream reconnects when its server drops it (5.4.8), as `stream-lavf-o`, for the
+         * ones that go straight to mpv; the hub reconnects its own. FFmpeg takes a connection
+         * closed in order for the end of a stream sent without its size. A [live] one has no end,
+         * so it opens again then too, by an option Plasma's libmpv build adds to FFmpeg. A movie,
+         * an episode and a catch-up programme end there.
+         */
+        internal fun reconnecting(live: Boolean): String = if (live) "$RECONNECT,reconnect_live=1" else RECONNECT
+
+        private const val RECONNECT = "reconnect=1,reconnect_streamed=1"
 
         private val OBSERVED = TRACK_PROPERTIES.map { it to MpvFormat.MPV_FORMAT_NONE } + listOf(
             "paused-for-cache" to MpvFormat.MPV_FORMAT_FLAG,
@@ -707,6 +738,20 @@ class MpvEngine private constructor(
             !fromHub(url) -> LOG_ERRORS
             verbose -> "v"
             else -> "warn"
+        }
+
+        /** That mpv couldn't play a stream, for Plasma's log, and why, from the library's number for the [error]. */
+        internal fun failure(error: Int): String {
+            val why = when (error) {
+                MpvError.MPV_ERROR_SUCCESS -> null
+                MpvError.MPV_ERROR_LOADING_FAILED -> "loading failed"
+                MpvError.MPV_ERROR_AO_INIT_FAILED -> "no sound output"
+                MpvError.MPV_ERROR_VO_INIT_FAILED -> "no video output"
+                MpvError.MPV_ERROR_NOTHING_TO_PLAY -> "no picture or sound in it"
+                MpvError.MPV_ERROR_UNKNOWN_FORMAT -> "unknown format"
+                else -> "error $error"
+            }
+            return listOfNotNull("mpv couldn't play the stream", why).joinToString(": ")
         }
 
         /** A line's level as mpv names it, from the library's number for it. */

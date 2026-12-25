@@ -4,14 +4,26 @@ package ca.gureet.plasma.player.mpv
 import org.junit.Assert.assertEquals
 import org.junit.Test
 
-/** How mpv reconnects (brief 5.4.8, the owner's report of 3 November). */
+/** How mpv reconnects, and what it asks of https servers (brief 5.4.8 and #142). */
 class MpvNetworkTest {
-    @Test fun liveStreamsReconnectAndHlsSegmentsDont() {
-        val options = MpvEngine.NETWORK_OPTIONS.toMap()
-        // A live stream that goes straight to mpv reconnects when its server drops it.
-        assertEquals("reconnect=1,reconnect_streamed=1", options["stream-lavf-o"])
-        // mpv hands those to HLS's own connections too; the demuxer's options win there, and turn
-        // them off, since a segment sent without its size was asked for again and again.
-        assertEquals("reconnect=0,reconnect_streamed=0", options["demuxer-lavf-o"])
+    private val options = MpvEngine.NETWORK_OPTIONS.toMap()
+
+    @Test fun aChannelReconnectsHoweverItsServerDropsItAndAProgrammeEnds() {
+        // A channel has no end, so a connection closed in order is a drop too.
+        assertEquals("reconnect=1,reconnect_streamed=1,reconnect_live=1", MpvEngine.reconnecting(live = true))
+        // For a movie, an episode or a catch-up programme sent without its size, that's its end.
+        assertEquals("reconnect=1,reconnect_streamed=1", MpvEngine.reconnecting(live = false))
+    }
+
+    @Test fun hlsSegmentsDontReconnect() {
+        // mpv hands a stream's options to HLS's own connections too. The demuxer's options win there
+        // and turn each one off, since a segment sent without its size was asked for again and again.
+        val off = MpvEngine.reconnecting(live = true).replace("=1", "=0")
+        assertEquals(off, options["demuxer-lavf-o"])
+    }
+
+    @Test fun httpsServersCertificatesArentChecked() {
+        // mpv has no list of authorities on Android, so with the check on, no https stream opens.
+        assertEquals("no", options["tls-verify"])
     }
 }
