@@ -1712,7 +1712,7 @@ Option names come from current documentation and source, but they drift between 
 | Plasma setting | VLC (libVLC 3.7 for Android) | mpv (libmpv) | Android player (Media3 1.10) |
 |---|---|---|---|
 | Buffer Size | media option `:network-caching=<ms>` | `cache=yes`, `cache-pause-initial=yes`, `cache-pause-wait=<s>`, `demuxer-readahead-secs` | `DefaultLoadControl` buffer durations (`bufferForPlaybackMs` = buffer size); for HLS, the media item's live configuration |
-| Video Decoding: Hardware | `Media.setHWDecoderEnabled(true, …)` (direct rendering) | `hwdec=mediacodec`, `vo=mediacodec_embed`, `vd-lavc-software-fallback=no` | default MediaCodec renderers |
+| Video Decoding: Hardware | `Media.setHWDecoderEnabled(true, …)` (direct rendering) | `hwdec=mediacodec`, `vo=mediacodec_embed`, `hwdec-software-fallback=no` | default MediaCodec renderers |
 | Hardware, copy back | as Hardware, plus `:no-mediacodec-dr` (as VLC for Android does) | `hwdec=mediacodec-copy`, `vo=gpu` | same as Hardware |
 | Software | `Media.setHWDecoderEnabled(false, false)` | `hwdec=no`, `vo=gpu` | extension renderers preferred, where present |
 | Deinterlacing | `:deinterlace=-1/0/1` (auto/off/on), `:deinterlace-mode=yadif2x` (not in direct rendering) | `deinterlace` (with `vo=gpu`) | not available (the SoC handles it) |
@@ -1723,7 +1723,7 @@ Option names come from current documentation and source, but they drift between 
 | Audio Delay | `setAudioDelay(µs)` | `audio-delay=<s>` | — |
 | Languages | Plasma selects with `setAudioTrack()` and `setSpuTrack()` | `alang`, `slang`, or `aid`/`sid` | `TrackSelectionParameters` preferred languages and role flags |
 | Headers (direct, not through the hub) | `:http-user-agent=`, `:http-referrer=` | `user-agent`, `referrer`, `http-header-fields` | `OkHttpDataSource.Factory` user agent and request properties |
-| Reconnect (direct) | `:http-reconnect` | `stream-lavf-o=reconnect=1,reconnect_streamed=1` | `LoadErrorHandlingPolicy` with more retries |
+| Reconnect (direct) | `:http-reconnect` | `stream-lavf-o=reconnect=1,reconnect_streamed=1`, with `reconnect_live=1` for live streams | `LoadErrorHandlingPolicy` with more retries |
 | Audio session for effects | `--audiotrack-session-id` | check the build | `setAudioSessionId()` |
 | Stats | `Media.getStats()` | `video-bitrate`, `demuxer-cache-duration`, `frame-drop-count`, `hwdec-current` | `AnalyticsListener`, `DecoderCounters` |
 
@@ -2470,7 +2470,7 @@ feature/*            home, livetv, guide, player, vod, search, recordings, catch
 - **Previews:** the Live TV and Guide previews move and resize the same `VideoLayer`; Home places it full bleed behind the UI. No engine is created for a preview.
 - **Multiview:** up to 3 extra VLC engines, each with its own `SurfaceView`, released when Multiview closes.
 - **Threading:** libVLC and libmpv deliver events on their own threads. Post them to a single player dispatcher and never call back into an engine from inside its own event callback.
-- **mpv in embed mode** (`vo=mediacodec_embed`) can't switch to software decoding when the hardware decoder fails (mpv discussion 14199), so `MpvEngine` sets `vd-lavc-software-fallback=no` and reports the failure. The manager then retries mpv in copy-back mode (5.4.3).
+- **mpv in embed mode** (`vo=mediacodec_embed`) can't switch to software decoding when the hardware decoder fails (mpv discussion 14199), so `MpvEngine` sets `hwdec-software-fallback=no` and reports the failure. The manager then retries mpv in copy-back mode (5.4.3).
 - **Seeking in catch-up:** catch-up and timeshift resolve to archive URLs. Seeking within a programme rebuilds the archive URL at the new start time if the provider can't seek inside one URL.
 
 ### 6.6 Compose for TV: patterns and pitfalls

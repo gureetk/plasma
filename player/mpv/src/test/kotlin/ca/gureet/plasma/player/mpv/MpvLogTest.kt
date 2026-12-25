@@ -24,6 +24,15 @@ class MpvLogTest {
         assertEquals("error", MpvEngine.logLevel("https://media.home.lan/hls/105/index.m3u8", verbose = true))
     }
 
+    @Test fun aStreamItCantPlaySaysWhy() {
+        assertEquals("mpv couldn't play the stream: loading failed", MpvEngine.failure(-13))
+        assertEquals("mpv couldn't play the stream: no picture or sound in it", MpvEngine.failure(-16))
+        assertEquals("mpv couldn't play the stream: unknown format", MpvEngine.failure(-17))
+        assertEquals("mpv couldn't play the stream: error -20", MpvEngine.failure(-20))
+        // Nothing went wrong, by mpv: it ended before it began.
+        assertEquals("mpv couldn't play the stream", MpvEngine.failure(0))
+    }
+
     @Test fun eachLineHasItsLevelsName() {
         assertEquals("fatal", MpvEngine.levelName(10))
         assertEquals("error", MpvEngine.levelName(20))
