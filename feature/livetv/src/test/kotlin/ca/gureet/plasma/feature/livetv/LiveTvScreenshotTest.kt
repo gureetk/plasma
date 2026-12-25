@@ -1,8 +1,13 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 package ca.gureet.plasma.feature.livetv
 
+import android.app.Activity
 import android.view.SurfaceView
+import androidx.activity.compose.LocalActivity
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.hasText
@@ -19,6 +24,7 @@ import ca.gureet.plasma.player.LocalLiveVideo
 import ca.gureet.plasma.player.SubtitleCue
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
+import org.junit.Assert.assertEquals
 import org.junit.Test
 
 /** Live TV against board 07 (docs/design/screens). */
@@ -149,6 +155,37 @@ class LiveTvScreenshotTest : ScreenshotTest() {
         live.status.value = LiveStatus.Failed(channel, LiveFailure.SourceUnavailable)
         compose.waitForIdle()
         compose.onNodeWithContentDescription("Loading").assertDoesNotExist()
+    }
+
+    /**
+     * Live video that leaves for good, as when the last source is deleted, stops what plays. A
+     * screen that's closing doesn't: opened as an app and as the TV's Home, Plasma is two screens
+     * for a moment, and the channel plays on in the newer one.
+     */
+    @Test fun aClosingScreenLeavesTheChannelPlaying() {
+        val channel = LiveTvSamples.state.currentChannelId
+        val live = OpeningVideo()
+        var screen: Activity? = null
+        var hasLive by mutableStateOf(true)
+        compose.setContent {
+            screen = LocalActivity.current
+            CompositionLocalProvider(LocalLiveVideo provides live.takeIf { hasLive }) {
+                SampleHost { LiveTvScreen(withLiveVideo, LiveTvActions()) }
+            }
+        }
+        assertEquals("As the screen opens", LiveStatus.Opening(channel), live.status.value)
+
+        hasLive = false
+        compose.waitForIdle()
+        assertEquals("With live video gone", LiveStatus.Idle, live.status.value)
+
+        hasLive = true
+        compose.waitForIdle()
+        assertEquals("With live video back", LiveStatus.Opening(channel), live.status.value)
+        compose.runOnUiThread { checkNotNull(screen).finish() }
+        hasLive = false
+        compose.waitForIdle()
+        assertEquals("Once the screen has closed", LiveStatus.Opening(channel), live.status.value)
     }
 
     /** Board 07 with live video: each channel's picture plays in the slot, rather than its still. */
