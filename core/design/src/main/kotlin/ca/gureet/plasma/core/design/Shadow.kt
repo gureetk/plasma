@@ -2,6 +2,7 @@
 package ca.gureet.plasma.core.design
 
 import android.graphics.BlurMaskFilter
+import android.graphics.Paint
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.CornerRadius
@@ -10,7 +11,6 @@ import androidx.compose.ui.geometry.RoundRect
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.ClipOp
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.Paint
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.clipPath
@@ -33,8 +33,7 @@ fun Modifier.boxShadow(color: Color, offsetY: Dp, blur: Dp, cornerRadius: Dp): M
         drawIntoCanvas { canvas ->
             // CSS blur is twice the Gaussian sigma; Android's blur radius is about sigma ÷ 0.58.
             val sigma = blur.toPx() / 2f
-            val paint = Paint().asFrameworkPaint().apply {
-                isAntiAlias = true
+            val paint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.DITHER_FLAG or Paint.FILTER_BITMAP_FLAG).apply {
                 this.color = color.toArgb()
                 if (sigma > 0f) maskFilter = BlurMaskFilter(sigma / 0.57735f, BlurMaskFilter.Blur.NORMAL)
             }

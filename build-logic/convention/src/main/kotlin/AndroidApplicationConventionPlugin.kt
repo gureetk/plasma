@@ -9,7 +9,7 @@ class AndroidApplicationConventionPlugin : Plugin<Project> {
     override fun apply(target: Project) = with(target) {
         pluginManager.apply("com.android.application")
         extensions.configure<ApplicationExtension> {
-            compileSdk = Sdk.COMPILE
+            compileSdk { version = release(Sdk.COMPILE) { minorApiLevel = Sdk.COMPILE_MINOR } }
             defaultConfig {
                 minSdk = Sdk.MIN
                 targetSdk = Sdk.TARGET

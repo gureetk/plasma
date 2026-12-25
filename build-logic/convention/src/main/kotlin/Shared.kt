@@ -7,9 +7,10 @@ import org.gradle.kotlin.dsl.getByType
 import org.jetbrains.kotlin.gradle.dsl.JvmTarget
 import org.jetbrains.kotlin.gradle.dsl.KotlinAndroidProjectExtension
 
-/** Android levels (brief 6.1): compile against 37 for current AndroidX, target 36, run on 26 and up. */
+/** Android levels (brief 6.1): compile against 37.1 for current AndroidX, target 36, run on 26 and up. */
 internal object Sdk {
     const val COMPILE = 37
+    const val COMPILE_MINOR = 1
     const val TARGET = 36
     const val MIN = 26
 }
