@@ -127,6 +127,28 @@ class PlasmaData(
     val backups = Backups(database, settings, vault, clock, backupRounds)
 
     /**
+     * Save on Edit (brief 4.20): runs [edit], which changes the source [id] and loads its channels
+     * again, and puts the source back as it was if that fails ([SourceRepository.keepingOnFailure]).
+     *
+     * At another address, the pictures read for its movies and series at the old one are forgotten:
+     * a poster found in a title's details is shown ahead of the catalog's for good, whatever the
+     * server at the new address gives. Titles without a poster look for their own there, and the
+     * catalog is due to be read again.
+     */
+    suspend fun <T> editSource(id: String, edit: suspend () -> T): T {
+        val address = database.sources().get(id)?.server
+        return sources.keepingOnFailure(id) {
+            edit().also {
+                if (database.sources().get(id)?.server != address) {
+                    database.vod().forgetPictures(id)
+                    posters.forget(id)
+                    seriesPosters.forget(id)
+                }
+            }
+        }
+    }
+
+    /**
      * Refreshes what's old (brief 5.1, 5.3 and 6.4): channels as often as Portals & Playlists ›
      * Refresh says (every 12 hours by default), or a playlist's own Advanced, the guide once a day
      * at the hour TV Guide › Update Every Day At says, and movies and series once a week. A
@@ -140,7 +162,13 @@ class PlasmaData(
             val every = channelsEvery(source.refreshHours ?: usual, source.channelsRefreshedAt)
             if (every != null && source.channelsRefreshedAt.olderThan(now, every)) attempt { importer.importChannels(source.id) }
             if (GuideSchedule.due(source.guideRefreshedAt, now, clock.zone, chosen.guideUpdateAt.hour)) attempt { importer.importGuide(source.id) }
-            if (source.type.hasCatalog && source.vodRefreshedAt.olderThan(now, VOD_EVERY)) attempt { importer.importVod(source.id) }
+            if (source.type.hasCatalog && source.vodRefreshedAt.olderThan(now, VOD_EVERY)) {
+                attempt {
+                    importer.importVod(source.id)
+                    // Not read before from this address ([editSource]).
+                    if (source.vodRefreshedAt == null) vod.loadContinuing(source.id)
+                }
+            }
             // A catalog read before stand-in posters were recognized has them marked now, not next week.
             if (source.type.hasCatalog) attempt { database.vod().markStandInPosters(source.id, StandIns.TITLES) }
         }

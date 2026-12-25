@@ -44,6 +44,31 @@ class PosterFinderTest {
         running.cancel()
     }
 
+    @Test fun aSourcesTitlesAreLookedForAgainOnceWhatWasFoundIsForgotten() = runTest {
+        val looked = mutableListOf<String>()
+        val finder = PosterFinder<String>(
+            lookUp = { id ->
+                looked += id
+                id
+            },
+            keep = {},
+        )
+        val titles = listOf("home:1", "home2:1", "home:2")
+        titles.forEach(finder::want)
+        // Still waiting, a title isn't looked for twice.
+        finder.forget("home")
+        titles.forEach(finder::want)
+        val running = launch { finder.run() }
+        runCurrent()
+        assertEquals(listOf("home:2", "home2:1", "home:1"), looked)
+
+        finder.forget("home")
+        titles.forEach(finder::want)
+        runCurrent()
+        assertEquals(listOf("home:2", "home:1"), looked.drop(3))
+        running.cancel()
+    }
+
     @Test fun moviesAndSeriesAreFourAtATimeTogether() = runTest {
         val looked = mutableListOf<String>()
         val answer = CompletableDeferred<Unit>()

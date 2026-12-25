@@ -58,6 +58,11 @@ class PosterFinder<T : Any> internal constructor(
         wake.trySend(Unit)
     }
 
+    /** What was found for [sourceId]'s titles has been forgotten: each is looked for again when it next shows. */
+    fun forget(sourceId: String) {
+        synchronized(lock) { asked.removeAll { it.startsWith("$sourceId:") && it !in waiting } }
+    }
+
     private fun next(): String? = synchronized(lock) { waiting.removeFirstOrNull() }
 
     /** Finds posters as they're wanted, until cancelled. */

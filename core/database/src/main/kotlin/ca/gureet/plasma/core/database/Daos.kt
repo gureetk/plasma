@@ -841,6 +841,42 @@ abstract class VodDao {
     @Query("UPDATE movies SET art = :art, artStandIn = :standIn, artCheckedAt = :at WHERE id = :id")
     abstract suspend fun setArt(id: String, art: String?, standIn: Boolean, at: Long)
 
+    /**
+     * [sourceId] is at another address now: the pictures read for its titles at the one before go,
+     * as the server there has its own, and this TV may not reach the old ones any more. They're
+     * the posters found in titles' details, looked for again from here on, and the pictures the
+     * details name. The details and the catalog are due to be read again; what they have besides
+     * stays until then, the episodes too, so Continue Watching keeps its place.
+     */
+    @Transaction
+    open suspend fun forgetPictures(sourceId: String) {
+        forgetMovieArt(sourceId)
+        forgetSeriesArt(sourceId)
+        forgetMovieDetailsPictures(sourceId)
+        forgetSeriesDetailsPictures(sourceId)
+        forgetStills(sourceId)
+        markCatalogDue(sourceId)
+    }
+
+    @Query("UPDATE movies SET art = NULL, artStandIn = 0, artCheckedAt = NULL WHERE sourceId = :sourceId AND artCheckedAt IS NOT NULL")
+    protected abstract suspend fun forgetMovieArt(sourceId: String)
+
+    @Query("UPDATE series SET art = NULL, artStandIn = 0, artCheckedAt = NULL WHERE sourceId = :sourceId AND artCheckedAt IS NOT NULL")
+    protected abstract suspend fun forgetSeriesArt(sourceId: String)
+
+    @Query("UPDATE movie_details SET poster = NULL, backdrop = NULL, fetchedAt = 0 WHERE movieId IN (SELECT id FROM movies WHERE sourceId = :sourceId)")
+    protected abstract suspend fun forgetMovieDetailsPictures(sourceId: String)
+
+    @Query("UPDATE series_details SET backdrop = NULL, fetchedAt = 0 WHERE seriesId IN (SELECT id FROM series WHERE sourceId = :sourceId)")
+    protected abstract suspend fun forgetSeriesDetailsPictures(sourceId: String)
+
+    @Query("UPDATE episodes SET still = NULL WHERE still IS NOT NULL AND seriesId IN (SELECT id FROM series WHERE sourceId = :sourceId)")
+    protected abstract suspend fun forgetStills(sourceId: String)
+
+    /** [sourceId]'s movies and series are read again at the next refresh, however lately they were. */
+    @Query("UPDATE sources SET vodRefreshedAt = NULL WHERE id = :sourceId")
+    protected abstract suspend fun markCatalogDue(sourceId: String)
+
     @Query(
         """
         SELECT c.* FROM vod_categories c JOIN sources s ON s.id = c.sourceId

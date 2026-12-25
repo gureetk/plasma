@@ -1749,6 +1749,7 @@ Live TV in mpv, Restart Frozen Streams on, and Settings › Playback › Advance
 - [ ] Series: a series with the provider's placeholder, or a poster that doesn't load, shows its own poster after a moment when its details name one, or its title.
 - [ ] Home's New in Series row and Search: the same.
 - [ ] A movie that showed a found poster yesterday shows it again at once today, and after a restart of the TV, with no title flashing first.
+- [ ] Settings › Portals & Playlists › a source › Edit, with another address for the same account: after Save, its movies and series load again from there, and a title whose poster was found at the old address shows its title, then its poster from the new one. Favorites, My List and Continue Watching have what they had, and Continue Watching's pictures come from the new address once its movies and series have loaded.
 - [ ] Leave Plasma on Home until the screensaver comes up, for 15 minutes or more, then go to Movies: categories further down that hadn't been opened show found posters at once.
 - [ ] Press a key while the screensaver is up: it goes at once, and live TV plays as usual afterwards.
 - [ ] Settings › Portals & Playlists: Replace Placeholder Logos, On, under Channel Logos. Live TV, the Guide and Home's favorites: a channel whose logo was the provider's placeholder shows its logo from the guide, when the guide has one. Turned Off, the placeholder again.
