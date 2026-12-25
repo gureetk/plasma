@@ -14,6 +14,7 @@ import ca.gureet.plasma.core.database.ResumePointEntity
 import ca.gureet.plasma.core.database.SeriesDetailsEntity
 import ca.gureet.plasma.core.database.SeriesEntity
 import ca.gureet.plasma.core.database.SeriesLayout
+import ca.gureet.plasma.core.database.SourceEntity
 import ca.gureet.plasma.core.database.VideoFacts
 import ca.gureet.plasma.core.database.VodKinds
 import ca.gureet.plasma.core.model.CategoryKind
@@ -451,8 +452,8 @@ class VodRepository(
         val movie = db.vod().movie(id) ?: return false
         val known = db.vod().movieDetails(id)
         if (known != null && fresh(known.fetchedAt, MOVIE_DETAILS)) return true
-        if (!readable(movie.sourceId)) return known != null
-        return reading { keepMovieDetails(movie, sources.xtreamClient(movie.sourceId).movieInfo(movie.remoteId)) } != null
+        val source = readable(movie.sourceId) ?: return known != null
+        return reading { keepMovieDetails(movie, sources.xtreamClient(source).movieInfo(movie.remoteId)) } != null
     }
 
     /**
@@ -468,20 +469,20 @@ class VodRepository(
         return true
     }
 
-    /** A movie's details as [lookUpPoster] read them, to be kept by [keepPosters]. */
-    class PosterDetails internal constructor(internal val movie: MovieEntity, internal val info: XtreamMovieInfo)
+    /** A movie's details as [lookUpPoster] read them from its source, [from], to be kept by [keepPosters]. */
+    class PosterDetails internal constructor(internal val movie: MovieEntity, internal val from: SourceEntity, internal val info: XtreamMovieInfo)
 
     /** [findPoster]'s reading, without keeping what it read: null when the movie wasn't asked. */
     suspend fun lookUpPoster(id: String): PosterDetails? {
         if (!replace.first()) return null
         val movie = db.vod().movie(id) ?: return null
         if (!wantsPoster(movie.poster, movie.standIn, movie.art, movie.artStandIn, movie.artCheckedAt, unloadable.first())) return null
-        if (!readable(movie.sourceId)) return null
-        return PosterDetails(movie, sources.xtreamClient(movie.sourceId).movieInfo(movie.remoteId))
+        val source = readable(movie.sourceId) ?: return null
+        return PosterDetails(movie, source, sources.xtreamClient(source).movieInfo(movie.remoteId))
     }
 
-    /** A series' details' posters as [lookUpSeriesPoster] read them, to be kept by [keepSeriesPosters]. */
-    class SeriesPosterDetails internal constructor(internal val series: SeriesEntity, internal val posters: List<String>)
+    /** A series' details' posters as [lookUpSeriesPoster] read them from its source, [from], to be kept by [keepSeriesPosters]. */
+    class SeriesPosterDetails internal constructor(internal val series: SeriesEntity, internal val from: SourceEntity, internal val posters: List<String>)
 
     /**
      * Reads [id]'s details from its provider for its own poster, as [lookUpPoster] does a movie's
@@ -493,14 +494,17 @@ class VodRepository(
         if (!replace.first()) return null
         val series = db.vod().series(id) ?: return null
         if (series.layout != null || !series.wantsPoster(unloadable.first())) return null
-        if (!readable(series.sourceId)) return null
-        return SeriesPosterDetails(series, sources.xtreamClient(series.sourceId).seriesInfo(series.remoteId).posters)
+        val source = readable(series.sourceId) ?: return null
+        return SeriesPosterDetails(series, source, sources.xtreamClient(source).seriesInfo(series.remoteId).posters)
     }
 
     /** Keeps what [lookUpSeriesPoster] read for each of [found], together, as [keepPosters] does. */
     suspend fun keepSeriesPosters(found: List<SeriesPosterDetails>) {
-        db.withTransaction { found.forEach { keepSeriesArt(it.series, it.posters) } }
+        db.withTransaction { found.filter { isStillAt(it.from) }.forEach { keepSeriesArt(it.series, it.posters) } }
     }
+
+    /** Whether [source] has the address it had: what was read from the one before isn't kept ([PlasmaData.editSource]). */
+    private suspend fun isStillAt(source: SourceEntity): Boolean = db.sources().get(source.id)?.server == source.server
 
     /** A list [PosterSweep] goes through (#228): Recently Added or New Episodes, or a category. */
     class SweepList internal constructor(internal val series: Boolean, internal val categoryId: String?)
@@ -592,7 +596,7 @@ class VodRepository(
      * change once for them all.
      */
     suspend fun keepPosters(found: List<PosterDetails>) {
-        db.withTransaction { found.forEach { keepMovieDetails(it.movie, it.info) } }
+        db.withTransaction { found.filter { isStillAt(it.from) }.forEach { keepMovieDetails(it.movie, it.info) } }
     }
 
     /**
@@ -654,9 +658,9 @@ class VodRepository(
             SeriesLayout.WITH_TITLE -> return known != null
             else -> return reading { loadPortalSeries(series) } != null
         }
-        if (!readable(series.sourceId)) return known != null
+        val source = readable(series.sourceId) ?: return known != null
         return reading {
-            val info = sources.xtreamClient(series.sourceId).seriesInfo(series.remoteId)
+            val info = sources.xtreamClient(source).seriesInfo(series.remoteId)
             // Its own poster, while its details are here, for a series that shows none (#228).
             if (replace.first() && series.wantsPoster(unloadable.first(), evenIfLookedLately = true)) keepSeriesArt(series, info.posters)
             db.vod().replaceEpisodes(
@@ -757,9 +761,9 @@ class VodRepository(
         )
     }
 
-    /** Only Xtream sources have details to read so far; a portal's come with its catalog. */
-    private suspend fun readable(sourceId: String): Boolean =
-        db.sources().get(sourceId)?.let { SourceType.of(it.type) == SourceType.Xtream } == true
+    /** [sourceId], if it has details to read. Only Xtream sources do so far; a portal's come with its catalog. */
+    private suspend fun readable(sourceId: String): SourceEntity? =
+        db.sources().get(sourceId)?.takeIf { SourceType.of(it.type) == SourceType.Xtream }
 
     private fun fresh(fetchedAt: Long, age: Duration) = Duration.between(Instant.ofEpochMilli(fetchedAt), clock.now()) < age
 
@@ -917,6 +921,20 @@ class VodRepository(
             .map { points -> entriesOf(points, nextEpisodes, limit) }
             // Each entry is several reads: not on the thread that collects, which for Home is the main thread.
             .offMainOnce(started)
+
+    /**
+     * Reads the details of [sourceId]'s titles in Continue Watching again, where they're due: the
+     * pictures in them are forgotten when a source gets a new address ([PlasmaData.editSource]),
+     * and Home shows those without the titles' pages being opened. Until then, or when they can't
+     * be read, it shows the poster.
+     */
+    suspend fun loadContinuing(sourceId: String) {
+        val theirs = continueWatching(since = null, nextEpisodes = true).first().map { it.playable }.filter { it.sourceId == sourceId }
+        for (playable in theirs) {
+            val seriesId = playable.seriesId
+            if (seriesId != null) loadSeries(seriesId) else loadMovie(playable.id)
+        }
+    }
 
     /**
      * [points] as Continue Watching's entries. Each title's rows are read once: a movie and its
@@ -1126,6 +1144,7 @@ class VodRepository(
      * A poster is found only for a movie whose catalog picture was a placeholder, missing or didn't
      * load, so once one is found it's shown from then on (#228): the catalog's isn't asked for
      * again, even once what's known not to load has been forgotten, or its server answers again.
+     * Only a new address for its source forgets it ([PlasmaData.editSource]).
      */
     private fun MovieEntity.shown(choice: Choosing): String? = when {
         choice.replacing -> art.takeUnless { artStandIn || it in choice.unloadable } ?: poster.takeUnless { standIn || it in choice.unloadable }
