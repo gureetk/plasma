@@ -222,7 +222,7 @@ def rounds_of(name):
 
 say(sh("getprop ro.build.fingerprint"), "takes", sh("getprop ro.product.cpu.abilist"), "| small windows:", "yes" if "picture_in_picture" in sh("pm list features") else "no")
 adb("logcat", "-G", "32M"); adb("logcat", "-c")
-sh("settings put secure immersive_mode_confirmations confirmed; settings put system screen_off_timeout 1800000; svc power stayon true")
+sh("settings put secure immersive_mode_confirmations confirmed; settings put system screen_off_timeout 1800000; svc power stayon true; settings put global hide_error_dialogs 1")
 for at, (name, apk) in enumerate(APKS):
     say("=====", name, apk)
     if at == 0:

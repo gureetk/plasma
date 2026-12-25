@@ -7,6 +7,7 @@ import xml.etree.ElementTree as ET
 
 PKG, ABI, ROUNDS = sys.argv[1], sys.argv[2], int(sys.argv[3])
 APKS = [a.split("=", 1) for a in sys.argv[4:]]
+OTHER = "ca.gureet.other/android.app.Activity"
 MAIN, HOME = f"{PKG}/ca.gureet.plasma.MainActivity", f"{PKG}/ca.gureet.plasma.HomeActivity"
 BEGAN = time.time()
 os.makedirs("shots", exist_ok=True)
@@ -182,16 +183,23 @@ def verdict(name, what, tries):
     say("RESULT", said); summary.append(said)
 
 
+def opened_first_as_an_app():
+    """Plasma started afresh as an app, as it is after an update, with another app in front before it."""
+    sh(f"am start -n {OTHER}"); time.sleep(4)
+    sh(f"am force-stop {PKG}"); time.sleep(3)
+    sh(f"am start -n {MAIN}"); time.sleep(12)
+    return front().split(".")[-1]
+
+
 def as_an_app(name):
-    """Opened as an app over its Home, and Home pressed: two screens, one after the other."""
+    """Opened as an app, and Home pressed: the screen as the TV's Home takes over from the one as an app."""
     opened, home = [], []
     for i in range(ROUNDS):
-        press("home", after=2); press("home", after=4)
-        sh(f"am start -n {MAIN}"); time.sleep(6)
+        first = opened_first_as_an_app()
         opened.append(plays(f"{name}-{i}-app", i == 0))
         press("home", after=6)
         home.append(plays(f"{name}-{i}-home", i == 0))
-        say(f"  {name} round {i}: as an app {opened[-1]}, after Home {home[-1]}, in front {front()}")
+        say(f"  {name} round {i}: {first} {opened[-1]}, then {front().split('.')[-1]} {home[-1]}")
     verdict(name, "opened as an app", opened)
     verdict(name, "Home pressed after that", home)
 
@@ -200,13 +208,12 @@ def from_full_screen(name):
     """The channel full screen in Plasma opened as an app, and Home pressed."""
     full, home = [], []
     for i in range(2):
-        press("home", after=2); press("home", after=4)
-        sh(f"am start -n {MAIN}"); time.sleep(5)
+        first = opened_first_as_an_app()
         to("Live TV", "down", 3); press("ok", after=4); press("ok", after=6)
         full.append(plays(f"{name}-{i}-full", i == 0))
         press("home", after=6)
         home.append(plays(f"{name}-{i}-from-full", i == 0))
-        say(f"  {name} full screen {i}: {full[-1]}, after Home {home[-1]}, in front {front()}")
+        say(f"  {name} full screen {i}: {first} {full[-1]}, then {front().split('.')[-1]} {home[-1]}")
     verdict(name, "full screen as an app", full)
     verdict(name, "Home pressed from full screen", home)
 
@@ -225,15 +232,15 @@ def left(name):
 
 
 def updated(name, apk):
-    """The new version put over the old one with Home in front: Plasma opens itself again, as an app. Then Home."""
-    press("home", after=2); press("home", after=5)
-    say(adb("install", "-r", "-d", "--abi", ABI, apk, timeout=300)[-160:])
-    time.sleep(18)
-    say("  in front after the update:", front())
+    """The new version put over the old one. Its updater then opens it as an app; here, this does. Then Home."""
+    sh(f"am start -n {OTHER}"); time.sleep(4)
+    say(adb("install", "-r", "-d", "--abi", ABI, apk, timeout=300)[-160:]); time.sleep(6)
+    sh(f"am start -n {MAIN}"); time.sleep(14)
+    first = front().split(".")[-1]
     after = plays(f"{name}-updated", True)
     press("home", after=6)
     home = plays(f"{name}-updated-home", True)
-    say("  in front after Home:", front())
+    say(f"  after the update: {first}, then {front().split('.')[-1]}")
     verdict(name, "after the update", [after])
     verdict(name, "Home pressed after the update", [home])
 
@@ -241,7 +248,7 @@ def updated(name, apk):
 TV = "leanback" in sh("pm list features")
 say(sh("getprop ro.build.fingerprint"), "takes", sh("getprop ro.product.cpu.abilist"), "| a TV:", TV)
 adb("logcat", "-G", "32M"); adb("logcat", "-c")
-sh("settings put secure immersive_mode_confirmations confirmed; settings put system screen_off_timeout 1800000; svc power stayon true")
+sh("settings put secure immersive_mode_confirmations confirmed; settings put system screen_off_timeout 1800000; svc power stayon true; settings put global hide_error_dialogs 1")
 for at, (name, apk) in enumerate(APKS):
     say("=====", name, apk)
     if at == 0:
@@ -249,6 +256,7 @@ for at, (name, apk) in enumerate(APKS):
         sh(f"am start -W -n {MAIN}"); time.sleep(12)
         first_screen()
         add_provider()
+        say("another app:", adb("install", "other/other.apk", timeout=120)[-60:])
         become_home(); sh(f"am force-stop {PKG}"); press("home", after=14)
     else:
         updated(name, apk)

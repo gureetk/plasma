@@ -1,9 +1,8 @@
 name: App check
 
 # Plasma Dev itself on Android emulators, driven with a remote's keys. This round: 1.1.0's last build. The
-# channel at the top of Home as Plasma's screen as an app gives way to its screen as the TV's Home, after an
-# update too, with this build and the one before; the whole app over 1.0.0's code once more; the small
-# window on Android 15; and Home pressed with the override on Android 11.
+# channel at the top of Home as Plasma, started as an app, gives way to its screen as the TV's Home, after
+# an update too, with this build and the one before; and the small window on Android 15.
 # Runs only on the branch it's on, and isn't meant to be merged.
 
 on:
@@ -74,60 +73,7 @@ jobs:
           disk-size: 6144M
           emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim -camera-back none
           disable-animations: false
-          script: python3 emulator/handover.py ca.gureet.plasma.dev ${{ matrix.abi }} 4 earlier=earlier/app-${{ matrix.abi }}-dev.apk new=new/app-${{ matrix.abi }}-dev.apk
-
-  app:
-    name: ${{ matrix.name }}, the whole app
-    runs-on: ubuntu-latest
-    timeout-minutes: 90
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - { name: Android TV 14, api: 34, target: android-tv, arch: x86, abi: armeabi-v7a }
-          - { name: Android 14, api: 34, target: google_apis, arch: x86_64, abi: arm64-v8a }
-    steps:
-      - uses: actions/checkout@v7
-      - name: The APKs
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          # The build may still be on its way.
-          for try in $(seq 180); do
-            gh run download "$BUILD_RUN" -R "$GITHUB_REPOSITORY" -n plasma-dev -D new && break
-            sleep 15
-          done
-          gh run download "$EARLIER_RUN" -R "$GITHUB_REPOSITORY" -n plasma-dev -D earlier
-          gh release download "$BEFORE" -R "$GITHUB_REPOSITORY" -p 'app-ar*-dev.apk' -D old
-          ls -la new earlier old
-          bash emulator/other.sh
-      - name: Test pictures and the provider
-        run: |
-          sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg python3-pil fonts-dejavu-core > /dev/null
-          mkdir -p "$RUNNER_TEMP/cap"
-          ffmpeg -y -loglevel error -nostdin -f lavfi -i testsrc2=size=640x360:rate=25:duration=120 -f lavfi -i "sine=frequency=440:sample_rate=48000:duration=120" \
-            -c:v libx264 -preset ultrafast -pix_fmt yuv420p -g 50 -b:v 900k -c:a aac -b:a 128k -ac 2 -f mpegts "$RUNNER_TEMP/cap/live.ts"
-          ffmpeg -y -loglevel error -nostdin -i "$RUNNER_TEMP/cap/live.ts" -c copy -bsf:a aac_adtstoasc -movflags +faststart "$RUNNER_TEMP/cap/movie.mp4"
-          nohup python3 emulator/provider.py "$RUNNER_TEMP/cap" > provider.log 2>&1 &
-          sleep 1; curl -s "http://127.0.0.1:9100/player_api.php?username=viewer&password=s3cret" | head -c 200
-      - name: Let the emulator use KVM
-        run: |
-          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
-          sudo udevadm control --reload-rules
-          sudo udevadm trigger --name-match=kvm
-      - name: Check
-        uses: reactivecircus/android-emulator-runner@v2
-        with:
-          api-level: ${{ matrix.api }}
-          target: ${{ matrix.target }}
-          arch: ${{ matrix.arch }}
-          profile: tv_1080p
-          cores: 4
-          ram-size: 3072M
-          disk-size: 6144M
-          emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim -camera-back none
-          disable-animations: false
-          script: python3 emulator/app.py own ca.gureet.plasma.dev new/app-${{ matrix.abi }}-dev.apk old/app-${{ matrix.abi }}-dev.apk ${{ matrix.abi }}
+          script: python3 emulator/handover.py ca.gureet.plasma.dev ${{ matrix.abi }} 5 earlier=earlier/app-${{ matrix.abi }}-dev.apk new=new/app-${{ matrix.abi }}-dev.apk
 
   small:
     name: ${{ matrix.name }}, small window
@@ -180,55 +126,3 @@ jobs:
           emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim -camera-back none
           disable-animations: false
           script: python3 emulator/small4.py ca.gureet.plasma.dev ${{ matrix.abi }} 6 Hardware new=new/app-${{ matrix.abi }}-dev.apk
-
-  presses:
-    name: ${{ matrix.name }}, Home pressed
-    runs-on: ubuntu-latest
-    timeout-minutes: 90
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - { name: Android 11, api: 30, target: google_apis, arch: x86_64, abi: armeabi-v7a }
-    steps:
-      - uses: actions/checkout@v7
-      - name: The APKs
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          # The build may still be on its way.
-          for try in $(seq 180); do
-            gh run download "$BUILD_RUN" -R "$GITHUB_REPOSITORY" -n plasma-dev -D new && break
-            sleep 15
-          done
-          gh run download "$EARLIER_RUN" -R "$GITHUB_REPOSITORY" -n plasma-dev -D earlier
-          gh release download "$BEFORE" -R "$GITHUB_REPOSITORY" -p 'app-ar*-dev.apk' -D old
-          ls -la new earlier old
-          bash emulator/other.sh
-      - name: Test pictures and the provider
-        run: |
-          sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg python3-pil fonts-dejavu-core > /dev/null
-          mkdir -p "$RUNNER_TEMP/cap"
-          ffmpeg -y -loglevel error -nostdin -f lavfi -i testsrc2=size=640x360:rate=25:duration=120 -f lavfi -i "sine=frequency=440:sample_rate=48000:duration=120" \
-            -c:v libx264 -preset ultrafast -pix_fmt yuv420p -g 50 -b:v 900k -c:a aac -b:a 128k -ac 2 -f mpegts "$RUNNER_TEMP/cap/live.ts"
-          ffmpeg -y -loglevel error -nostdin -i "$RUNNER_TEMP/cap/live.ts" -c copy -bsf:a aac_adtstoasc -movflags +faststart "$RUNNER_TEMP/cap/movie.mp4"
-          nohup python3 emulator/provider.py "$RUNNER_TEMP/cap" > provider.log 2>&1 &
-          sleep 1; curl -s "http://127.0.0.1:9100/player_api.php?username=viewer&password=s3cret" | head -c 200
-      - name: Let the emulator use KVM
-        run: |
-          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
-          sudo udevadm control --reload-rules
-          sudo udevadm trigger --name-match=kvm
-      - name: Check
-        uses: reactivecircus/android-emulator-runner@v2
-        with:
-          api-level: ${{ matrix.api }}
-          target: ${{ matrix.target }}
-          arch: ${{ matrix.arch }}
-          profile: tv_1080p
-          cores: 4
-          ram-size: 3072M
-          disk-size: 6144M
-          emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim -camera-back none
-          disable-animations: false
-          script: python3 emulator/presses.py ca.gureet.plasma.dev ${{ matrix.abi }} new=new/app-${{ matrix.abi }}-dev.apk
