@@ -123,7 +123,7 @@ Once installed, Plasma updates itself from **Settings › About › Plasma Updat
 
 ## Status
 
-Plasma 1.0.0 is the first release. The milestones come from the [design brief](docs/DESIGN.md):
+Plasma 1.1.0 is the latest release: [what's new](docs/releases/1.1.0.md). The milestones come from the [design brief](docs/DESIGN.md):
 
 | | Milestone | Status |
 |---|---|---|
@@ -187,7 +187,7 @@ Plasma reads `update.json`, which lists each APK with its SHA-256, and the basel
 A release is built and signed by the Release workflow, with the release key, which only version tags can use. Set the version in `app/build.gradle.kts` (`plasmaVersion`; the versionCode comes from it), write its notes in `docs/releases/<version>.md`, merge both, and push the tag:
 
 ```sh
-git tag v1.0.0 && git push origin v1.0.0
+git tag v1.1.0 && git push origin v1.1.0
 ```
 
 The workflow builds the APKs, checks they're signed with the release key and ready for 16 KB memory pages (`tools/check_16kb.py`), and puts them on a draft release with `update.json`, the profiles, `SHA256SUMS` and R8's mapping. The release is public once the draft is published on GitHub. To make a draft again, delete it and the tag, and push the tag again.

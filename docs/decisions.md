@@ -1837,6 +1837,16 @@ Posters and logos whose pictures don't load are found before they're on screen, 
 | How a phone connects | Each paired phone says it after its status: "Connected · App", "Yesterday · Browser"; its panel says "Connected now · App" and that it uses the Plasma Remote app. A phone that pairs or connects through the apps' TLS listener is the app, and one through the web page's listener is a browser. The phone's record (`PhoneRecord`) gains it, kept as a sixth field, "app", on an app's line only, and set again each time the phone connects. | Brief 4.33. The TLS listener refuses any connection with an Origin, so only the apps come through it. A browser's line stays as before, so a Plasma from before keeps those phones (it drops the apps', which pair again). A phone paired before this says how it connects the next time it does. |
 | The line about the apps | "Prefer an app? Plasma Remote for iPhone and Android finds this TV by itself." under Paired phones, in `text3`, 20 px, lined up with the rows' names, which focus passes by. Settings pages can have such a line under any section (`SettingSection.note`). | Brief 4.33, which doesn't draw it. |
 
+## Release branches, and 1.1.0 (24 December 2026)
+
+| Topic | Choice | Why |
+|---|---|---|
+| 1.1.0 without M9 | Built on `release/1.1`, which starts at `47b6e64`, the last commit before M9 (#258): Plasma 1.0.0, two build-tool updates and docs. M9 follows from `main` as a version of its own. | M9's side of the TV app is in `main` and on by default: the listener and advert for the Plasma Remote apps, the phone page's Movies and Series tabs, and Settings' line about the apps, which aren't out yet. It's still to be tested in depth. A switch to turn it off for 1.1.0 would still ship its changes to the phone remote's server. |
+| Where a change goes | Into both, each by a pull request of its own: `main`, and `release/1.1`. The release's version and notes go into `main` once it's out. | M9 then ships with everything 1.1.0 has, and is tested with it. |
+| Test builds | Made from `main`'s side of a change, never from the release branch. 1.1.0 itself is tried from the Release workflow's draft, which installs over Plasma 1.0.0. | Every test build is Plasma Dev, and Plasma Update offers it the newest one. One from the release branch would take M9 off a TV that's testing it, and can unpair its Plasma Remote apps. |
+| Builds on GitHub | The Build workflow runs on pull requests into `release/**` as on those into `main`. Merging into a release branch builds and publishes nothing. | The release's code is checked as `main`'s is, and Plasma Dev's updates stay `main`'s. |
+| Making the release | As 1.0.0 was made: a `v1.1.0` tag, here on `release/1.1`'s last commit. | GitHub runs the Release workflow from the tagged commit, whichever branch it's on, and the `release` environment goes by the tag's name. |
+
 ## Home pressed on Home (24 December 2026)
 
 | Topic | Choice | Why |
