@@ -12,9 +12,12 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import ca.gureet.plasma.AppGraph
+import ca.gureet.plasma.Notice
+import ca.gureet.plasma.R
 import ca.gureet.plasma.SleepState
 import ca.gureet.plasma.core.data.Playable
 import ca.gureet.plasma.core.data.VodRepository
+import ca.gureet.plasma.core.design.icon.PlasmaIcons
 import ca.gureet.plasma.feature.player.PlaybackInfo
 import ca.gureet.plasma.feature.player.PlayerStatus
 import ca.gureet.plasma.feature.player.SleepInfo
@@ -52,6 +55,22 @@ internal fun upNextOf(next: Playable?, positionMs: Long, lengthMs: Long, ended: 
     val near = lengthMs > 0 && lengthMs - positionMs <= UP_NEXT_MS
     if (!ended && !near) return null
     return UpNext(VodEpisode(next.season ?: 1, next.number ?: 1, next.episodeTitle), next.art, countdown)
+}
+
+/**
+ * How long a movie or episode is, in ms: as the player says, or, while it doesn't know, as the
+ * catalog does ([listed]). 0 when neither knows.
+ */
+internal fun lengthOf(playerMs: Long, listed: Duration?): Long = playerMs.takeIf { it > 0 } ?: listed?.toMillis() ?: 0
+
+/**
+ * Where a movie or episode has got to and how long it is, in ms, as they're kept (brief 5.9). One
+ * that [ended] is at its end, whether or not its length ([lengthMs]) was known.
+ */
+internal fun placeOf(positionMs: Long, lengthMs: Long, ended: Boolean): Pair<Long, Long> {
+    if (!ended) return positionMs to lengthMs
+    val end = lengthMs.takeIf { it > 0 } ?: positionMs
+    return end to end
 }
 
 /**
@@ -140,8 +159,7 @@ fun LiveVodPlayer(
         val title = playing ?: return
         val now = player.status.value
         if (!isPlaying(now, key)) return
-        val total = player.length.value
-        val at = if (now is LiveStatus.Ended) total else player.position.value
+        val (at, total) = placeOf(player.position.value, lengthOf(player.length.value, title.duration), ended = now is LiveStatus.Ended)
         graph.scope.launch { runCatching { shelf.keep(title, Duration.ofMillis(at), Duration.ofMillis(total), pausedNow, stopped) } }
     }
 
@@ -195,6 +213,7 @@ fun LiveVodPlayer(
     val ours = isPlaying(status, key) || (status as? LiveStatus.Opening)?.channelId == key || (status as? LiveStatus.Failed)?.channelId == key
     val playerStatus = if (ended) PlayerStatus.Playing else statusFor(status, key)
     val format = streamFormat(video, tracks.playingAudio, sound, passthrough = passing == key)
+    val lengthMs = lengthOf(if (ours) length else 0, title.duration)
     val state = VodPlayerUiState(
         title = title.title,
         episode = if (title.kind == Playable.Kind.Episode) VodEpisode(title.season ?: 1, title.number ?: 1, title.episodeTitle) else null,
@@ -203,7 +222,7 @@ fun LiveVodPlayer(
         art = title.art,
         key = key,
         positionMs = if (ours) position else 0,
-        lengthMs = (if (ours) length else 0).takeIf { it > 0 } ?: title.duration?.toMillis() ?: 0,
+        lengthMs = lengthMs,
         paused = paused,
         status = playerStatus,
         playback = PlaybackInfo(
@@ -223,7 +242,7 @@ fun LiveVodPlayer(
             health = streamHealth(playerStatus, afterFallback),
             stats = if (showStats) streamStats(engineName(engine), stats, format, bitrate = "", source = "") else null,
         ),
-        upNext = upNextOf(next, position, length, ended, cancelled, countdown),
+        upNext = upNextOf(next, if (ours) position else 0, lengthMs, ended, cancelled, countdown),
     )
     val following = next
     VodPlayerScreen(
@@ -235,11 +254,15 @@ fun LiveVodPlayer(
                     paused = pause
                     player.setPaused(pause)
                 },
-                onSeek = player::seekTo,
+                onSeek = { to ->
+                    // Said rather than shown: the bar goes back to where the movie plays on.
+                    if (!player.canSeek()) graph.notice(Notice(graph.text(R.string.cant_skip), PlasmaIcons.Caution))
+                    player.seekTo(to)
+                },
                 onFromStart = {
                     paused = false
-                    // Playing: a jump; ended or failed: it opens again from the start.
-                    if ((player.status.value as? LiveStatus.Playing)?.channelId == key) {
+                    // Playing: a jump; ended, failed or where it can't jump: it opens again from the start.
+                    if ((player.status.value as? LiveStatus.Playing)?.channelId == key && player.canSeek()) {
                         player.setPaused(false)
                         player.seekTo(0)
                     } else {

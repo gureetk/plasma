@@ -80,6 +80,13 @@ class MpvEngine private constructor(
     private val _length = MutableStateFlow(0L)
     override val length: StateFlow<Long> = _length.asStateFlow()
 
+    /** Works [length] out, about once a second while a stream plays, until it's known. */
+    private val lengthOf = MpvLength()
+    private var lengthLookedAt = 0L
+
+    private val _canSeek = MutableStateFlow(true)
+    override val canSeek: StateFlow<Boolean> = _canSeek.asStateFlow()
+
     private var view: SurfaceView? = null
     private var surfaceAttached = false
 
@@ -192,6 +199,7 @@ class MpvEngine private constructor(
             }
             MpvEvent.MPV_EVENT_FILE_LOADED -> if (phase == Phase.Starting) {
                 phase = Phase.Loaded
+                _canSeek.value = mpv.getPropertyBoolean("seekable") != false
                 readTracks()
             }
             MpvEvent.MPV_EVENT_PLAYBACK_RESTART -> if (phase == Phase.Loaded && _state.value != EngineState.Paused) _state.value = EngineState.Playing
@@ -306,10 +314,26 @@ class MpvEngine private constructor(
         if (phase != Phase.Loaded || value < 0) return
         when (property) {
             "container-fps" -> if (value > 0) _video.value = (_video.value ?: VideoInfo(0, 0)).copy(frameRate = value.toFloat())
-            "time-pos" -> _position.value = (value * MILLIS_PER_SECOND).toLong()
-            "duration" -> _length.value = (value * MILLIS_PER_SECOND).toLong()
+            "time-pos" -> {
+                _position.value = (value * MILLIS_PER_SECOND).toLong()
+                if (_length.value == 0L) lookForLength(_position.value)
+            }
         }
     }
+
+    /** Whether mpv knows how long the stream is yet, playing at [position] ([MpvLength]). */
+    private fun lookForLength(position: Long) {
+        val now = SystemClock.uptimeMillis()
+        if (now - lengthLookedAt < LENGTH_EVERY_MS) return
+        lengthLookedAt = now
+        val duration = millisOf("duration") ?: return
+        val read = millisOf("demuxer-cache-time") ?: return
+        val idle = mpv.getPropertyBoolean("demuxer-cache-idle") == true
+        lengthOf.look(duration, read, position, idle)?.let { _length.value = it }
+    }
+
+    /** mpv's [property], a time in seconds, in ms. */
+    private fun millisOf(property: String): Long? = mpv.getPropertyDouble(property)?.let { (it * MILLIS_PER_SECOND).toLong() }
 
     private fun onString(property: String, value: String) {
         if (phase != Phase.Loaded) return
@@ -421,6 +445,9 @@ class MpvEngine private constructor(
         _tracks.value = MediaTracks()
         _position.value = request.startMs
         _length.value = 0
+        lengthOf.reset()
+        lengthLookedAt = 0
+        _canSeek.value = true
         _state.value = EngineState.Opening
         phase = Phase.Requested
         // Hardware decoding draws straight into the surface; the others through mpv's renderer.
@@ -489,6 +516,7 @@ class MpvEngine private constructor(
 
     override fun seekTo(ms: Long) {
         _position.value = ms
+        lengthOf.jumped()
         if (phase == Phase.Loaded) mpv.command(arrayOf("seek", (ms / MILLIS_PER_SECOND).toString(), "absolute"))
     }
 
@@ -612,6 +640,7 @@ class MpvEngine private constructor(
         private const val MAX_VOLUME = 100
         private const val MILLIS_PER_SECOND = 1000.0
         private const val TIME_POS_EVERY_MS = 250L
+        private const val LENGTH_EVERY_MS = 1_000L
         private const val VO_EMBED = "mediacodec_embed"
         private const val VO_GPU = "gpu"
 
@@ -664,7 +693,6 @@ class MpvEngine private constructor(
             "audio-params/channel-count" to MpvFormat.MPV_FORMAT_INT64,
             "audio-out-params/format" to MpvFormat.MPV_FORMAT_STRING,
             "time-pos" to MpvFormat.MPV_FORMAT_DOUBLE,
-            "duration" to MpvFormat.MPV_FORMAT_DOUBLE,
             // Where the sound is, for Restart Frozen Streams (#91).
             "audio-pts" to MpvFormat.MPV_FORMAT_DOUBLE,
         )
