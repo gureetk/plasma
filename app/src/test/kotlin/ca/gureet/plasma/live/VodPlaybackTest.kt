@@ -10,6 +10,7 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import java.time.Duration
 
 /** Playing movies and episodes (brief 4.9 and 5.9). */
 class VodPlaybackTest {
@@ -40,6 +41,20 @@ class VodPlaybackTest {
         // Put away with Back, or with nothing after it, there's no card.
         assertNull(upNextOf(quietSide, positionMs = length - 20_000, lengthMs = length, ended = false, cancelled = true, countdown = null))
         assertNull(upNextOf(null, positionMs = length - 20_000, lengthMs = length, ended = true, cancelled = false, countdown = null))
+    }
+
+    @Test fun aMoviesLengthIsTheCatalogsUntilThePlayerKnows() {
+        assertEquals(3_500_000L, lengthOf(3_500_000, Duration.ofSeconds(3_480)))
+        assertEquals(3_480_000L, lengthOf(0, Duration.ofSeconds(3_480)))
+        assertEquals(0L, lengthOf(0, null))
+    }
+
+    @Test fun aMovieThatEndedIsKeptAtItsEnd() {
+        assertEquals(60_000L to 3_480_000L, placeOf(60_000, 3_480_000, ended = false))
+        assertEquals(60_000L to 0L, placeOf(60_000, 0, ended = false))
+        assertEquals(3_480_000L to 3_480_000L, placeOf(3_470_000, 3_480_000, ended = true))
+        // Without a length, its end is where it ended.
+        assertEquals(3_470_000L to 3_470_000L, placeOf(3_470_000, 0, ended = true))
     }
 
     @Test fun whereAMovieIsCountsOnceThePlayerHasItOpen() {

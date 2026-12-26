@@ -63,6 +63,7 @@ class PlayerManagerTest {
         override val tracks = MutableStateFlow(MediaTracks())
         override val position = MutableStateFlow(0L)
         override val length = MutableStateFlow(0L)
+        override val canSeek = MutableStateFlow(true)
         override val cues = MutableStateFlow<List<SubtitleCue>>(emptyList())
         val opened = CopyOnWriteArrayList<PlayRequest>()
 
@@ -2283,6 +2284,14 @@ class PlayerManagerTest {
         assertEquals(true, engine.pauses.last())
         assertEquals(listOf(3_600_000L), engine.seeks.toList())
         assertEquals(3_600_000L, await(manager.position) { it == 3_600_000L })
+
+        // Its server turns out to send it only from its start: it plays on where it is.
+        onPlayer {
+            engine.canSeek.value = false
+            assertEquals(false, manager.canSeek())
+            manager.seekTo(4_000_000)
+        }
+        assertEquals(listOf(3_600_000L), engine.seeks.toList())
 
         // A movie ends; it hasn't failed.
         onPlayer { engine.state.value = EngineState.Ended }

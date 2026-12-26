@@ -233,6 +233,12 @@ interface PlayerEngine {
     val length: StateFlow<Long>
 
     /**
+     * Whether it can jump in what it opened last. False once the engine finds it can't, as when a
+     * movie's server sends it only from its start; true till then.
+     */
+    val canSeek: StateFlow<Boolean> get() = CAN_SEEK
+
+    /**
      * A count that moves on as the engine shows pictures and plays sound for what it opened last,
      * from what it really reports (Restart Frozen Streams, the owner's #91). Only whether it
      * changes matters: it stands still while nothing new is seen or heard, whatever the stream
@@ -339,6 +345,9 @@ interface PlayerEngine {
 fun interface EngineLog {
     fun line(module: String, level: String, text: String)
 }
+
+/** For an engine that doesn't say whether it can jump. */
+private val CAN_SEEK: StateFlow<Boolean> = MutableStateFlow(true).asStateFlow()
 
 /** The cues of an engine that draws its own subtitles. */
 private val NO_CUES: StateFlow<List<SubtitleCue>> = MutableStateFlow<List<SubtitleCue>>(emptyList()).asStateFlow()
