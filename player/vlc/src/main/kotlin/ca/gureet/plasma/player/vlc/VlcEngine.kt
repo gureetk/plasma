@@ -79,6 +79,9 @@ class VlcEngine(context: Context, verbose: Boolean = false) : PlayerEngine {
     private val _length = MutableStateFlow(0L)
     override val length: StateFlow<Long> = _length.asStateFlow()
 
+    private val _canSeek = MutableStateFlow(true)
+    override val canSeek: StateFlow<Boolean> = _canSeek.asStateFlow()
+
     private var view: SurfaceView? = null
 
     /** Where VLC draws subtitles: with hardware decoding, it can't draw them into the picture (5.4.4). */
@@ -142,7 +145,9 @@ class VlcEngine(context: Context, verbose: Boolean = false) : PlayerEngine {
                     applyVolume()
                     applyDelay()
                     readTracks()
+                    readCanSeek()
                 }
+                MediaPlayer.Event.SeekableChanged -> _canSeek.value = event.seekable
                 MediaPlayer.Event.Paused -> _state.value = EngineState.Paused
                 MediaPlayer.Event.EndReached -> _state.value = EngineState.Ended
                 MediaPlayer.Event.EncounteredError -> _state.value = EngineState.Failed("VLC couldn't play the stream")
@@ -165,6 +170,15 @@ class VlcEngine(context: Context, verbose: Boolean = false) : PlayerEngine {
                     applyVolume()
                 }
             }
+        }
+    }
+
+    /** VLC says when a stream turns out to be one it can jump in, but not when it never was. */
+    private fun readCanSeek() {
+        val generation = opened
+        onWorker {
+            val can = player.isSeekable
+            main.post { if (opened == generation) _canSeek.value = can }
         }
     }
 
@@ -246,6 +260,7 @@ class VlcEngine(context: Context, verbose: Boolean = false) : PlayerEngine {
         _tracks.value = MediaTracks()
         _position.value = request.startMs
         _length.value = 0
+        _canSeek.value = true
         _state.value = EngineState.Opening
         shown = null
         kept = KeptOutput()

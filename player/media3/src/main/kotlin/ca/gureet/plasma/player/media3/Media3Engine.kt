@@ -95,6 +95,9 @@ class Media3Engine private constructor(private val context: Context, private val
     private val _length = MutableStateFlow(0L)
     override val length: StateFlow<Long> = _length.asStateFlow()
 
+    private val _canSeek = MutableStateFlow(true)
+    override val canSeek: StateFlow<Boolean> = _canSeek.asStateFlow()
+
     private val _cues = MutableStateFlow<List<SubtitleCue>>(emptyList())
     override val cues: StateFlow<List<SubtitleCue>> = _cues.asStateFlow()
 
@@ -200,6 +203,8 @@ class Media3Engine private constructor(private val context: Context, private val
             val playing = player ?: return
             _position.value = playing.currentPosition.coerceAtLeast(0)
             _length.value = playing.duration.takeIf { it != C.TIME_UNSET && it > 0 } ?: 0
+            // Before it's ready, the player says it can't jump in anything.
+            if (playing.playbackState == Player.STATE_READY) _canSeek.value = playing.isCurrentMediaItemSeekable
             main.postDelayed(this, TICK_MS)
         }
     }
@@ -229,6 +234,7 @@ class Media3Engine private constructor(private val context: Context, private val
         _cues.value = emptyList()
         _position.value = request.startMs
         _length.value = 0
+        _canSeek.value = true
         _state.value = EngineState.Opening
         live = request.live
         opened = request
