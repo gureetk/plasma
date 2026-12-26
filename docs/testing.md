@@ -1836,6 +1836,15 @@ With mpv as the Player Engine (Settings › Playback), and Settings › Playback
 - [ ] Settings › About › Open-Source Licenses › mpv and FFmpeg: its source is the v0.42.0-plasma.1 tag.
 - [ ] The stream torture set (above) in mpv, its two 2160p cases first: those weren't played on the computer.
 
+## Movies a server sends only from their start (26 December)
+
+With each Player Engine (Settings › Playback): mpv, VLC and the Android player.
+
+- [ ] A movie that showed the same start and end time in mpv: the end time is the movie's own, and stays. If the source doesn't say how long it is, there's no time left.
+- [ ] Right in that movie: it plays on, and a notice says "The server doesn't allow skipping in this title". From the Beginning starts it again.
+- [ ] An episode from the same source: Up Next comes only near its end. Left halfway, it's still in Continue Watching.
+- [ ] A movie from a source that allows skipping, or a recording: Left, Right and resuming work as before, with no notice.
+
 ## Reporting a problem
 
 Open an issue with the bug form. Say what you pressed, what you expected and what happened, and add a photo of the screen if it helps.

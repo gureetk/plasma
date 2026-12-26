@@ -282,6 +282,12 @@ class PlayerManager(
     val length: StateFlow<Long> = combine(active.flatMapLatest { it.length }, chaseLength) { engine, chased -> chased ?: engine }
         .stateIn(scope, SharingStarted.Eagerly, 0L)
 
+    /**
+     * Whether [seekTo] can jump in the movie or episode on screen now: not when its server sends it
+     * only from its start. A recording being written is opened again where it jumps to, so it can.
+     */
+    fun canSeek(): Boolean = chasing != null || active.value.canSeek.value
+
     override val cues: StateFlow<List<SubtitleCue>> = active.flatMapLatest { it.cues }.stateIn(scope, SharingStarted.Eagerly, emptyList())
 
     /**
@@ -704,7 +710,9 @@ class PlayerManager(
 
     /**
      * Jumps to [ms] into the movie or episode on screen (brief 4.9). A recording being written is
-     * opened again at the keyframe at or before then (chase play, 5.6).
+     * opened again at the keyframe at or before then (chase play, 5.6). Where it can't jump
+     * ([canSeek]) it plays on: an engine asked to anyway shows the new place for a moment and goes
+     * back, or starts again.
      */
     fun seekTo(ms: Long) {
         val key = current ?: return
@@ -712,7 +720,7 @@ class PlayerManager(
         val to = ms.coerceAtLeast(0)
         val chase = chasing
         if (chase == null) {
-            active.value.seekTo(to)
+            if (canSeek()) active.value.seekTo(to)
             return
         }
         // Where it's going shows until the engine opens there.
