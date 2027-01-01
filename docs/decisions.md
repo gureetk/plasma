@@ -1897,3 +1897,12 @@ Some servers send a movie or episode as one stream, packed again as it goes: wit
 | Skipping | Each engine says whether it can jump in what it plays (`PlayerEngine.canSeek`). Where it can't, a jump isn't sent on, and a notice says "The server doesn't allow skipping in this title". From the Beginning opens the title again instead. | The bar moved, and then went back to where the movie was, in every engine, with no word of why. |
 | Where it was left | Kept with the catalog's length when the player has none. A title that ends without either is kept as watched. | |
 | How it was checked | mpv 0.41.0 with FFmpeg 9.0.2 and mpv 0.42.0 with 9.0.3, on a computer, playing MKV, MP4 and MPEG-TS files from a server that takes byte ranges, one that ignores them, one that says it takes them and doesn't, and one that sends no size. | The two gave the same length, place and answer to a jump in every case. |
+
+## A portal's movies that need no link (31 December 2026)
+
+| Topic | Choice | Why |
+|---|---|---|
+| When a movie needs no link | A portal can list a movie with an address of its own, and say with `use_http_tmp_link` and `use_load_balancing` whether it needs a link. Where it gives either and neither is on, the movie plays from that address. One that gives neither, a path ("/media/…"), an address on the portal's own machine ("http://localhost/…"), a series and a channel have their link asked for as before. | Plasma asked for a link for every movie. A portal needn't give one for a movie it lists by its own address, and the movie then didn't play. |
+| Where it's kept | In the movie's command, which starts with "direct " in place of the portal's "ffmpeg ". The database stays as it is. | A catalog loaded before has the portal's own commands, so its movies play as they did until the source is refreshed. |
+| Spaces in addresses | The address in a portal's command or link runs to its end, with spaces escaped. | Only the last word was kept, so the address of a file with a space in its name was cut. |
+| Where this comes from | How two open-source clients behave: the Kodi add-on `plugin.video.stalkervod`, for channels, and IPTVnator, for movies. | No portal to test with yet. |

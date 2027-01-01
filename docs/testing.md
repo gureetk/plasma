@@ -418,6 +418,7 @@ Your phone needs to be on the same Wi-Fi as the TV.
 - [ ] Open a movie: its plot, cast, running time and rating show at once. Play: it plays, and Resume carries on where you left it.
 - [ ] A series whose episodes the portal lists with it opens on one season; one whose seasons the portal gives apart shows "Loading episodes…", then its seasons. Each episode plays.
 - [ ] Leave a movie playing for 15 minutes: it keeps playing.
+- [ ] Refresh Now on a portal added before, then play a movie it lists by its own address: it plays (A portal's movies that need no link).
 
 ### The Android player (Media3)
 
