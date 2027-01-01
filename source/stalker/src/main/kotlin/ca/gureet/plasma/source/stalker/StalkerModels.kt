@@ -181,7 +181,10 @@ data class StalkerCategory(
 data class StalkerVideo(
     val id: String,
     val name: String,
-    /** Plays only through [StalkerClient.videoLink]; a series' episodes may have their own. */
+    /**
+     * Plays only through [StalkerClient.videoLink]; a series' episodes may have their own. The
+     * portal's, or Plasma's own for a movie that needs no link ([StalkerClient.DIRECT]).
+     */
     val cmd: String?,
     val categoryId: String?,
     val poster: String?,
