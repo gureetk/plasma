@@ -589,6 +589,59 @@ class StalkerClientTest {
         expect<StalkerException.NoLink> { client.videoLink("/media/7101.mpg") }
     }
 
+    @Test fun aMovieThatNeedsNoLinkPlaysFromItsOwnAddress() = runTest {
+        val off = """"use_http_tmp_link":"0","use_load_balancing":0"""
+        val (fake, client) = portal(
+            FakePortal().apply {
+                videoPages = mapOf(
+                    "*" to listOf(
+                        """{"js":{"total_items":8,"max_page_items":14,"data":[
+                          {"id":"1","name":"Own address","cmd":"ffmpeg http://files.example/Neon Tide (2026).mkv","has_files":1,$off},
+                          {"id":"2","name":"Needs a link","cmd":"ffmpeg http://files.example/2.mkv","use_http_tmp_link":"1","use_load_balancing":"0"},
+                          {"id":"3","name":"Balanced","cmd":"ffmpeg http://files.example/3.mkv","use_http_tmp_link":"0","use_load_balancing":1},
+                          {"id":"4","name":"Doesn't say","cmd":"ffmpeg http://files.example/4.mkv"},
+                          {"id":"5","name":"A path","cmd":"/media/5.mpg",$off},
+                          {"id":"6","name":"The portal's machine","cmd":"ffrt http://localhost/media/6.mpg",$off},
+                          {"id":"7","name":"The portal's machine too","cmd":"ffrt http://127.0.0.1:8080/7.mpg",$off},
+                          {"id":"8","name":"A series","cmd":"ffmpeg http://files.example/8.mkv","series":[1,2],$off}]}}""",
+                    ),
+                )
+            },
+        )
+        val videos = mutableListOf<StalkerVideo>()
+        client.videos(emptyList()) { videos += it }
+
+        assertEquals("http://files.example/Neon%20Tide%20(2026).mkv", client.videoLink(videos[0].cmd!!))
+        assertFalse(videos[0].fileApart)
+        assertFalse("create_link" in fake.actions())
+        // The others keep the portal's command, and it's asked for each one's link.
+        assertEquals(
+            listOf(
+                "ffmpeg http://files.example/2.mkv",
+                "ffmpeg http://files.example/3.mkv",
+                "ffmpeg http://files.example/4.mkv",
+                "/media/5.mpg",
+                "ffrt http://localhost/media/6.mpg",
+                "ffrt http://127.0.0.1:8080/7.mpg",
+                "ffmpeg http://files.example/8.mkv",
+            ),
+            videos.drop(1).map { it.cmd },
+        )
+        client.videoLink(videos[1].cmd!!)
+        assertEquals("create_link", fake.actions().last())
+    }
+
+    @Test fun aFileNameInALinkCanHaveSpaces() {
+        assertEquals("http://files.example/1.mkv?token=a", StalkerClient.stripPlayerPrefix("ffmpeg http://files.example/1.mkv?token=a"))
+        assertEquals("http://files.example/1.mkv", StalkerClient.stripPlayerPrefix(" http://files.example/1.mkv "))
+        assertEquals("http://files.example/Neon%20Tide%20(2026).mkv?st=1", StalkerClient.stripPlayerPrefix("ffmpeg http://files.example/Neon Tide (2026).mkv?st=1"))
+        assertEquals("http://files.example/Neon%20Tide.mkv", StalkerClient.stripPlayerPrefix("http://files.example/Neon Tide.mkv"))
+        assertEquals("/media/Neon%20Tide.mkv", StalkerClient.stripPlayerPrefix("ffmpeg /media/Neon Tide.mkv"))
+        assertEquals("/media/Neon%20Tide.mkv", StalkerClient.stripPlayerPrefix("/media/Neon Tide.mkv"))
+        assertEquals("rtmp://files.example/1", StalkerClient.stripPlayerPrefix("ffmpeg rtmp://files.example/1"))
+        assertEquals("", StalkerClient.stripPlayerPrefix(" "))
+    }
+
     @Test fun runningTimesYearsAndSeasonNumbersAsPortalsWriteThem() {
         assertEquals(7_080, StalkerClient.secondsOf("118"))
         assertEquals(7_080, StalkerClient.secondsOf("01:58:00"))
