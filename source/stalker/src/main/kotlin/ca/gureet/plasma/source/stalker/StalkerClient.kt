@@ -6,6 +6,7 @@ import ca.gureet.plasma.source.stalker.StalkerJson.int
 import ca.gureet.plasma.source.stalker.StalkerJson.long
 import ca.gureet.plasma.source.stalker.StalkerJson.string
 import okhttp3.HttpUrl
+import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.Response
@@ -254,10 +255,12 @@ class StalkerClient(
 
     /**
      * A playable address for a movie's or an episode's [cmd], asked for at play time: [episode]
-     * picks one of a series' episodes when the command is the whole series' (brief 7.1). Throws
+     * picks one of a series' episodes when the command is the whole series' (brief 7.1). A movie
+     * the portal says needs no link plays from the address in its command ([DIRECT]). Throws
      * [StalkerException.NoLink] when the portal gives none.
      */
     suspend fun videoLink(cmd: String, episode: Int? = null): String = withContext(Dispatchers.IO) {
+        if (episode == null && cmd.startsWith(DIRECT)) return@withContext cmd.removePrefix(DIRECT)
         val params = mapOf("cmd" to cmd, "series" to (episode?.toString() ?: ""), "forced_storage" to "0", "disable_ad" to "0", "download" to "0")
         streamUrl(linkOf(call(VOD, "create_link", params) as? JsonObject))
     }
@@ -306,10 +309,14 @@ class StalkerClient(
         val id = item.string("id") ?: return null
         val name = item.string("name") ?: item.string("o_name") ?: return null
         val cmd = item.string("cmd")
+        val seasonsApart = type == VOD && item.flag("is_series")
+        val episodes = if (type == VOD) episodeNumbers(item) else emptyList()
+        val isMovie = type == VOD && !seasonsApart && episodes.isEmpty()
+        val direct = cmd?.takeIf { isMovie && item.needsNoLink() }?.let(::directAddress)
         return StalkerVideo(
             id = id,
             name = name,
-            cmd = cmd,
+            cmd = if (direct != null) DIRECT + direct else cmd,
             categoryId = item.string("category_id"),
             poster = item.string("screenshot_uri")?.let(::absoluteUrl),
             plot = item.string("description"),
@@ -322,10 +329,19 @@ class StalkerClient(
             durationSecs = item.string("time")?.let(::secondsOf),
             added = item.string("added")?.let(::instantOf),
             fileApart = "has_files" in item && cmd != null && "://" !in cmd && "/media/" in cmd && "/media/file_" !in cmd,
-            seasonsApart = type == VOD && item.flag("is_series"),
-            episodes = if (type == VOD) episodeNumbers(item) else emptyList(),
+            seasonsApart = seasonsApart,
+            episodes = episodes,
             adult = item.flag("censored"),
         )
+    }
+
+    /**
+     * The portal says this title needs no link: it gives `use_http_tmp_link` or
+     * `use_load_balancing`, and neither is on. One that gives neither may need one.
+     */
+    private fun JsonObject.needsNoLink(): Boolean {
+        val needs = LINK_FLAGS.mapNotNull { (this[it] as? JsonPrimitive)?.contentOrNull?.trim()?.lowercase() }
+        return needs.isNotEmpty() && needs.all { it in NO_WORDS }
     }
 
     /** A series' episode numbers in its `series` list: [1, 2, 3]. */
@@ -648,8 +664,44 @@ class StalkerClient(
         private val DATES: List<DateTimeFormatter> = listOf("yyyy-MM-dd", "dd.MM.yyyy", "MMMM d, yyyy", "MMM d, yyyy")
             .map { DateTimeFormatterBuilder().parseCaseInsensitive().appendPattern(it).toFormatter(Locale.ENGLISH) }
 
-        /** Commands look like "ffmpeg http://…" or "auto http://…"; the player only wants the address. */
-        fun stripPlayerPrefix(cmd: String): String = cmd.trim().substringAfterLast(' ')
+        /**
+         * Starts the command of a movie that plays from the address after it, without asking the
+         * portal for a link ([videoLink]). Plasma's own word, in the place of a portal's "ffmpeg ".
+         */
+        internal const val DIRECT = "direct "
+
+        /** What a portal says a title needs a link for. */
+        private val LINK_FLAGS = listOf("use_http_tmp_link", "use_load_balancing")
+        private val NO_WORDS = setOf("", "0", "false", "no")
+
+        /**
+         * Commands look like "ffmpeg http://…" or "auto http://…"; the player only wants the
+         * address. An address, or a path on the portal, runs to the command's end, as a file's name
+         * can have spaces in it, which are escaped; of anything else, it's the last word.
+         */
+        fun stripPlayerPrefix(cmd: String): String {
+            val whole = cmd.trim()
+            val address = listOf(whole, whole.substringAfter(' ', "").trim()).firstOrNull { it.startsWith("/") || isHttp(it) }
+            return address?.replace(" ", "%20") ?: whole.substringAfterLast(' ')
+        }
+
+        private fun isHttp(address: String): Boolean =
+            address.startsWith("http://", ignoreCase = true) || address.startsWith("https://", ignoreCase = true)
+
+        /**
+         * The address in a movie's command that a box can open itself; null for a path, or an
+         * address on the portal's own machine ("http://localhost/…"), which the portal makes a
+         * link of.
+         */
+        internal fun directAddress(cmd: String): String? {
+            val address = stripPlayerPrefix(cmd).takeIf(::isHttp) ?: return null
+            val host = address.toHttpUrlOrNull()?.host?.removeSuffix(".") ?: return null
+            val portalsOwn = host == "localhost" || host.endsWith(".localhost") || host == "0.0.0.0" || host == "::" || host == "::1" ||
+                LOOPBACK.matches(host)
+            return address.takeUnless { portalsOwn }
+        }
+
+        private val LOOPBACK = Regex("""127\.\d{1,3}\.\d{1,3}\.\d{1,3}""")
 
         /**
          * How many days a channel's archive goes back. Ministra counts in hours (24, 168) and
